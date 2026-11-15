@@ -7,6 +7,7 @@ import json
 import time
 import datetime
 import threading
+import urllib.parse
 import httpx
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from typing import Dict, Any, Optional
@@ -16,6 +17,8 @@ from telegram import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     Poll,
+    InlineQueryResultArticle,
+    InputTextMessageContent,
 )
 from telegram.constants import ParseMode
 from telegram.ext import (
@@ -28,13 +31,14 @@ from telegram.ext import (
     ChatMemberHandler,
     ContextTypes,
     filters,
+    InlineQueryHandler,
 )
 from telegram.request import HTTPXRequest
 
 import config
 from database import Database
 from parser import parse_questions_from_text
-from image_generator import create_question_image
+from image_generator import create_question_image, create_quiz_banner_image
 
 # Logging setup
 logging.basicConfig(
@@ -45,10 +49,10 @@ logger = logging.getLogger(__name__)
 db = Database()
 
 # States for /newquiz Conversation
-TITLE, QUESTION_PROMPT, OPTIONS_PROMPT, CORRECT_PROMPT, EXPLANATION_PROMPT, TIMER = range(6)
+TITLE, QUESTION_PROMPT, OPTIONS_PROMPT, CORRECT_PROMPT, EXPLANATION_PROMPT, TIMER, PHOTO_PROMPT = range(7)
 
 # States for /edit Conversation
-EDIT_MENU, EDIT_NAME_INPUT, EDIT_TIMER_INPUT, EDIT_ADD_Q_INPUT, EDIT_REMOVE_Q_INPUT = range(10, 15)
+EDIT_MENU, EDIT_NAME_INPUT, EDIT_TIMER_INPUT, EDIT_ADD_Q_INPUT, EDIT_REMOVE_Q_INPUT, EDIT_PHOTO_INPUT = range(10, 16)
 
 # In-memory tracking of active quiz sessions: chat_id -> SessionData
 active_sessions: Dict[int, Dict[str, Any]] = {}
@@ -117,8 +121,22 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if quiz_id:
             quiz = await db.get_quiz(quiz_id)
             if quiz:
-                await start_quiz_session(quiz_id, chat_id, context, starter_user=user)
-                return ConversationHandler.END
+                if chat.type != "private":
+                    # Group me direct play shuru karo
+                    await start_quiz_session(quiz_id, chat_id, context, starter_user=user)
+                    return ConversationHandler.END
+                else:
+                    # Private me sundar photo quiz card dikhao
+                    await send_quiz_card(
+                        chat_id,
+                        quiz_id,
+                        quiz["title"],
+                        quiz.get("questions", []),
+                        quiz.get("timer_seconds", 20),
+                        quiz.get("creator_name", "MAHI 💖"),
+                        context
+                    )
+                    return ConversationHandler.END
 
     # Agar group me /start bheja hai bina quiz ID ke
     if chat.type != "private":
@@ -349,13 +367,31 @@ async def newquiz_finish(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def newquiz_timer(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Timer set karke quiz save karna (last step)"""
+    """Timer set karke photo/poster prompt maangna"""
     text = update.message.text.strip()
     timer = int(text) if text.isdigit() and 5 <= int(text) <= 300 else config.DEFAULT_QUESTION_TIMER
     context.user_data["timer"] = timer
 
+    await update.message.reply_text(
+        "📸 **Kya is quiz ke liye koi pyari si photo/poster lagana hai?** 🧸🎀\n\n"
+        "• Apni gallery se koi bhi **Photo** bhej dijiye!\n"
+        "• Ya bina photo ke banana hai toh **`/skip`** likh dijiye (bot khud sundar HD poster bana dega) 🥰✨",
+        parse_mode=ParseMode.MARKDOWN
+    )
+    return PHOTO_PROMPT
+
+
+async def newquiz_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Photo receive karna ya skip karke quiz finalize karna"""
+    image_file_id = None
+    if update.message.photo:
+        image_file_id = update.message.photo[-1].file_id
+    elif update.message.text and "/skip" in update.message.text.lower():
+        image_file_id = None
+
     questions = context.user_data.get("questions", [])
     title = context.user_data.get("title", "Untitled Quiz")
+    timer = context.user_data.get("timer", config.DEFAULT_QUESTION_TIMER)
     user = update.effective_user
     creator_name = user.first_name or user.username or "User"
 
@@ -364,10 +400,11 @@ async def newquiz_timer(update: Update, context: ContextTypes.DEFAULT_TYPE):
         title=title,
         questions=questions,
         timer=timer,
-        creator_name=creator_name
+        creator_name=creator_name,
+        image_file_id=image_file_id
     )
 
-    await send_quiz_card(update.effective_chat.id, quiz_id, title, questions, timer, creator_name, context)
+    await send_quiz_card(update.effective_chat.id, quiz_id, title, questions, timer, creator_name, context, custom_image=image_file_id)
     await notify_owner_quiz_created(user, quiz_id, title, len(questions), timer, context)
     context.user_data.clear()
     return ConversationHandler.END
@@ -463,8 +500,8 @@ async def notify_owner_quiz_created(user, quiz_id: str, title: str, question_cou
 
 # ---------------------- QUIZ INFO CARD ----------------------
 
-async def send_quiz_card(chat_id, quiz_id, title, questions, timer, creator_name, context):
-    """Sundar Quiz Info Card with Start, Group, Share buttons"""
+async def send_quiz_card(chat_id, quiz_id, title, questions, timer, creator_name, context, custom_image=None):
+    """Sundar Photo/Poster Quiz Info Card with Start, Group, Share buttons"""
     bot_username = (await context.bot.get_me()).username
     total_q = len(questions) if isinstance(questions, list) else 0
 
@@ -474,7 +511,7 @@ async def send_quiz_card(chat_id, quiz_id, title, questions, timer, creator_name
         f"╰━━━━━━━ ∙ʚ♡ɞ∙ ━━━━━━━╯\n\n"
         f"📚 **Quiz Naam:** {title}\n"
         f"🔢 **Total Sawal:** {total_q}\n"
-        f"⏱️ **Timer:** {timer}s har sawal\n"
+        f"⏱️ **Timer:** {timer}s har sawal ke liye\n"
         f"🆔 **Quiz ID:** `{quiz_id}`\n"
         f"💰 **Entry:** 100% Free Sabke Liye 💖\n"
         f"👑 **Creator:** {creator_name} 🍼✨\n\n"
@@ -482,19 +519,52 @@ async def send_quiz_card(chat_id, quiz_id, title, questions, timer, creator_name
         f"Khelna hai toh neeche pyala sa button dabao na! 👇🥰"
     )
 
+    share_text = f"🎯 *{title}*\n🔢 Total: {total_q} Sawal | ⏱️ {timer}s har sawal\n\nAbhi khelo dosto! 👇"
+    share_url = f"https://t.me/share/url?url=https://t.me/{bot_username}?start=play_{quiz_id}&text={urllib.parse.quote(share_text)}"
+
     keyboard = [
         [InlineKeyboardButton("🎯 Khelna Shuru Karo ▶️", callback_data=f"sq_{quiz_id}")],
         [InlineKeyboardButton("🚀 Group Me Khelo ▶️", url=f"https://t.me/{bot_username}?startgroup=play_{quiz_id}")],
-        [InlineKeyboardButton("🔗 Friends Ko Bhejo", switch_inline_query=f"play_{quiz_id}")],
+        [InlineKeyboardButton("🔗 Friends / Group Ko Bhejo 📲", url=share_url)],
+        [InlineKeyboardButton("🖼️ Poster / Photo Badlein ✏️", url=f"https://t.me/{bot_username}?start=edit_{quiz_id}")],
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
 
-    await context.bot.send_message(
-        chat_id=chat_id,
-        text=card_text,
-        parse_mode=ParseMode.MARKDOWN,
-        reply_markup=reply_markup
-    )
+    # Image priority: custom_image > saved image_file_id in DB > auto-generate banner
+    photo_to_send = custom_image
+    if not photo_to_send:
+        quiz_data = await db.get_quiz(quiz_id)
+        if quiz_data and quiz_data.get("image_file_id"):
+            photo_to_send = quiz_data["image_file_id"]
+
+    try:
+        if photo_to_send:
+            await context.bot.send_photo(
+                chat_id=chat_id,
+                photo=photo_to_send,
+                caption=card_text,
+                parse_mode=ParseMode.MARKDOWN,
+                reply_markup=reply_markup
+            )
+        else:
+            banner_bio = create_quiz_banner_image(title, total_q, timer, creator_name, quiz_id)
+            sent = await context.bot.send_photo(
+                chat_id=chat_id,
+                photo=banner_bio,
+                caption=card_text,
+                parse_mode=ParseMode.MARKDOWN,
+                reply_markup=reply_markup
+            )
+            if sent and sent.photo:
+                await db.update_quiz_image(quiz_id, sent.photo[-1].file_id)
+    except Exception as e:
+        logger.error(f"Error sending photo card: {e}")
+        await context.bot.send_message(
+            chat_id=chat_id,
+            text=card_text,
+            parse_mode=ParseMode.MARKDOWN,
+            reply_markup=reply_markup
+        )
 
 
 # ---------------------- QUIZ EDIT SYSTEM ----------------------
@@ -553,9 +623,10 @@ def build_edit_keyboard():
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("📝 Naam Badlo", callback_data="edit_name"),
          InlineKeyboardButton("⏱️ Time Badlo", callback_data="edit_timer")],
+        [InlineKeyboardButton("🖼️ Photo / Poster Badlo", callback_data="edit_photo"),
+         InlineKeyboardButton("📄 .txt File Lo", callback_data="edit_export_txt")],
         [InlineKeyboardButton("➕ Sawal Jodo", callback_data="edit_add_q"),
          InlineKeyboardButton("🗑️ Sawal Hatao", callback_data="edit_remove_q")],
-        [InlineKeyboardButton("📄 .txt File Lo", callback_data="edit_export_txt")],
         [InlineKeyboardButton("✅ Done (Masti Save Karo)", callback_data="edit_done")],
     ])
 
@@ -608,6 +679,16 @@ async def edit_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
             parse_mode=ParseMode.MARKDOWN
         )
         return EDIT_TIMER_INPUT
+
+    elif data == "edit_photo":
+        await query.message.reply_text(
+            "🖼️ **Quiz Ki Nayi Photo / Poster Bhejo:** 🧸🎀\n\n"
+            "• Apni gallery se koi bhi pyari si **Photo** bhej dijiye!\n"
+            "• Agar custom photo hata kar default HD poster lagana hai, toh **`/remove_photo`** likhein.\n"
+            "• Cancel karne ke liye **`/cancel`** likhein.",
+            parse_mode=ParseMode.MARKDOWN
+        )
+        return EDIT_PHOTO_INPUT
 
     elif data == "edit_add_q":
         await query.message.edit_text(
@@ -670,17 +751,56 @@ async def edit_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
         timer = quiz.get("timer_seconds", 20)
         questions = quiz.get("questions", [])
 
-        await query.message.edit_text(
-            f"Awwww! Saare changes save ho gaye ji! 💖🧸\n\n"
-            f"📌 **Naam:** {title}\n"
-            f"🔢 **Questions:** {len(questions)}\n"
-            f"⏱️ **Timer:** {timer}s\n"
-            f"🆔 **ID:** `{quiz_id}`\n\n"
-            f"👉 Masti shuru karo: `/play_{quiz_id}` 🥳🎉",
-            parse_mode=ParseMode.MARKDOWN
+        try:
+            await query.message.delete()
+        except Exception:
+            pass
+
+        await query.message.reply_text("Awwww! Saare changes save ho gaye ji! 💖🧸")
+        await send_quiz_card(
+            query.message.chat_id,
+            quiz_id,
+            title,
+            questions,
+            timer,
+            quiz.get("creator_name", "MAHI 💖"),
+            context
         )
         context.user_data.clear()
         return ConversationHandler.END
+
+
+async def edit_photo_input(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    quiz_id = context.user_data.get("edit_quiz_id")
+    if not quiz_id:
+        return ConversationHandler.END
+
+    status = ""
+    if update.message.photo:
+        file_id = update.message.photo[-1].file_id
+        await db.update_quiz_image(quiz_id, file_id)
+        status = "✅ Nayi photo poster set ho gayi!"
+    elif update.message.text and "/remove_photo" in update.message.text:
+        await db.update_quiz_image(quiz_id, None)
+        status = "✅ Custom photo hata di, ab default HD banner lagega!"
+    else:
+        await update.message.reply_text("Arey re! Photo bhejo na ji, ya cancel karne ke liye `/cancel` likho 🥺")
+        return EDIT_PHOTO_INPUT
+
+    quiz = await db.get_quiz(quiz_id)
+    menu_msg_id = context.user_data.get("edit_menu_msg_id")
+    await update_edit_menu(update.effective_chat.id, menu_msg_id, quiz, context, status_line=status)
+    await update.message.reply_text("🎉 **Dekho aapka naya Quiz Card kaisa lag raha hai:** 👇")
+    await send_quiz_card(
+        update.effective_chat.id,
+        quiz_id,
+        quiz["title"],
+        quiz.get("questions", []),
+        quiz.get("timer_seconds", 20),
+        quiz.get("creator_name", "MAHI 💖"),
+        context
+    )
+    return EDIT_MENU
 
 
 async def edit_name_input(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1583,6 +1703,64 @@ async def notify_owner_about_new_group(chat, from_user, context):
         logger.error(f"Error in notify_owner_about_new_group: {e}")
 
 
+async def inline_query_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Inline query handler: jab koi @bot play_QUIZID ya @bot QUIZID search kare"""
+    if not update.inline_query:
+        return
+    query = update.inline_query.query.strip()
+    if not query:
+        return
+
+    raw_arg = query.split("@")[0].strip()
+    quiz_id = raw_arg[5:] if raw_arg.startswith("play_") else raw_arg
+    if not quiz_id:
+        return
+
+    quiz = await db.get_quiz(quiz_id)
+    if not quiz:
+        return
+
+    bot_username = (await context.bot.get_me()).username
+    title = quiz.get("title", "Quiz Contest")
+    questions = quiz.get("questions", [])
+    total_q = len(questions) if isinstance(questions, list) else 0
+    timer = quiz.get("timer_seconds", 20)
+    creator_name = quiz.get("creator_name", "MAHI 💖")
+
+    card_text = (
+        f"╭━━━━━━━ ∙ʚ♡ɞ∙ ━━━━━━━╮\n"
+        f"   🎀 **𝐌𝐄𝐋𝐀 𝐏𝐘𝐀𝐋𝐀 𝐐𝐔𝐈𝐙 𝐂𝐀𝐑𝐃** 🎀\n"
+        f"╰━━━━━━━ ∙ʚ♡ɞ∙ ━━━━━━━╯\n\n"
+        f"📚 **Quiz Naam:** {title}\n"
+        f"🔢 **Total Sawal:** {total_q}\n"
+        f"⏱️ **Timer:** {timer}s har sawal ke liye\n"
+        f"🆔 **Quiz ID:** `{quiz_id}`\n"
+        f"💰 **Entry:** 100% Free Sabke Liye 💖\n"
+        f"👑 **Creator:** {creator_name} 🍼✨\n\n"
+        f"───────────────────────\n"
+        f"Khelna hai toh neeche pyala sa button dabao na! 👇🥰"
+    )
+
+    share_text = f"🎯 *{title}*\n🔢 Total: {total_q} Sawal | ⏱️ {timer}s har sawal\n\nAbhi khelo dosto! 👇"
+    share_url = f"https://t.me/share/url?url=https://t.me/{bot_username}?start=play_{quiz_id}&text={urllib.parse.quote(share_text)}"
+
+    keyboard = [
+        [InlineKeyboardButton("🎯 Khelna Shuru Karo ▶️", url=f"https://t.me/{bot_username}?start=play_{quiz_id}")],
+        [InlineKeyboardButton("🚀 Group Me Khelo ▶️", url=f"https://t.me/{bot_username}?startgroup=play_{quiz_id}")],
+        [InlineKeyboardButton("🔗 Friends / Group Ko Bhejo 📲", url=share_url)],
+    ]
+    reply_markup = InlineKeyboardMarkup(keyboard)
+
+    result_article = InlineQueryResultArticle(
+        id=quiz_id,
+        title=f"🎯 Quiz: {title} ({total_q} Sawal)",
+        description=f"⏱️ {timer}s | 👑 Creator: {creator_name}",
+        input_message_content=InputTextMessageContent(card_text, parse_mode=ParseMode.MARKDOWN),
+        reply_markup=reply_markup
+    )
+    await update.inline_query.answer([result_article], cache_time=1)
+
+
 async def list_groups_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """/groups - Saare groups ki list sirf Owner/Admin ke liye"""
     user_id = update.effective_user.id
@@ -1758,6 +1936,7 @@ def main():
                 MessageHandler(filters.TEXT & ~filters.COMMAND, newquiz_explanation),
             ],
             TIMER: [MessageHandler(filters.TEXT & ~filters.COMMAND, newquiz_timer)],
+            PHOTO_PROMPT: [MessageHandler(filters.PHOTO | filters.TEXT, newquiz_photo)],
         },
         fallbacks=[CommandHandler("cancel", cancel_conversation)],
     )
@@ -1774,6 +1953,7 @@ def main():
     app.add_handler(CommandHandler("groups", list_groups_command))
     app.add_handler(CommandHandler(["quizstats", "creators"], quizstats_command))
     app.add_handler(CommandHandler(["quizshares", "shares", "plays"], quizshares_command))
+    app.add_handler(InlineQueryHandler(inline_query_handler))
     app.add_handler(conv_handler)
 
     # /edit Conversation Handler
@@ -1788,6 +1968,9 @@ def main():
             ],
             EDIT_TIMER_INPUT: [
                 MessageHandler(filters.TEXT & ~filters.COMMAND, edit_timer_input),
+            ],
+            EDIT_PHOTO_INPUT: [
+                MessageHandler(filters.PHOTO | filters.TEXT, edit_photo_input),
             ],
             EDIT_ADD_Q_INPUT: [
                 CommandHandler("done", edit_add_q_done_cmd),
