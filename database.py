@@ -69,7 +69,8 @@ class Database:
         title: str,
         questions: List[Dict[str, Any]],
         timer: int = 20,
-        creator_name: str = ""
+        creator_name: str = "",
+        image_file_id: Optional[str] = None
     ) -> str:
         """Naya quiz create karna"""
         quiz_id = uuid.uuid4().hex[:8].upper()
@@ -98,6 +99,7 @@ class Database:
             "questions": formatted_questions,
             "user_id": creator_id,
             "creator_name": creator_name,
+            "image_file_id": image_file_id,
             "created_at": now_str,
             "sections_enabled": 0,
             "sections_json": "[]"
@@ -129,7 +131,20 @@ class Database:
                 doc["questions"] = []
         else:
             doc["questions"] = []
+        doc["image_file_id"] = doc.get("image_file_id")
         return doc
+
+    async def update_quiz_image(self, quiz_id: str, image_file_id: Optional[str]) -> bool:
+        """Quiz ka custom photo/poster set ya update karna"""
+        try:
+            res = await self.db.quizzes.update_one(
+                {"quiz_id": quiz_id},
+                {"$set": {"image_file_id": image_file_id}}
+            )
+            return res.modified_count > 0 or res.matched_count > 0
+        except Exception as e:
+            logger.error(f"Error updating quiz image: {e}")
+            return False
 
     async def get_all_quizzes(self, limit: int = 15) -> List[Dict[str, Any]]:
         """Available quizzes ki list return karna"""
@@ -357,4 +372,3 @@ class Database:
         except Exception as e:
             logger.error(f"Error getting recent plays: {e}")
             return []
-
