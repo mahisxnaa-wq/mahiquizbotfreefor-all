@@ -222,8 +222,8 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             quiz = await db.get_quiz(quiz_id)
             if quiz:
                 if chat.type != "private":
-                    # Group me direct play shuru karo
-                    await start_quiz_session(quiz_id, chat_id, context, starter_user=user)
+                    # Group me pehle timer select karne ka option dikhao
+                    await send_group_timer_prompt(quiz_id, chat_id, context)
                     return ConversationHandler.END
                 else:
                     # Private me sundar photo quiz card dikhao
@@ -1062,7 +1062,58 @@ async def handle_callback_query(update: Update, context: ContextTypes.DEFAULT_TY
         await help_command(update, context)
     elif data.startswith("sq_"):
         quiz_id = data[3:]
-        await start_quiz_session(quiz_id, update.effective_chat.id, context, starter_user=update.effective_user)
+        chat = update.effective_chat
+        if chat.type != "private":
+            await send_group_timer_prompt(quiz_id, chat.id, context)
+        else:
+            await start_quiz_session(quiz_id, chat.id, context, starter_user=update.effective_user)
+    elif data.startswith("gt_"):
+        parts = data.split("_", 2)
+        if len(parts) == 3 and parts[2].isdigit():
+            quiz_id = parts[1]
+            selected_timer = int(parts[2])
+            try:
+                await query.message.delete()
+            except Exception:
+                pass
+            await start_quiz_session(
+                quiz_id,
+                update.effective_chat.id,
+                context,
+                starter_user=query.from_user,
+                override_timer=selected_timer
+            )
+
+
+async def send_group_timer_prompt(quiz_id: str, chat_id: int, context: ContextTypes.DEFAULT_TYPE):
+    """Group me quiz start karne se pehle timer selection buttons dikhana"""
+    quiz = await db.get_quiz(quiz_id)
+    if not quiz or not quiz.get("questions"):
+        await context.bot.send_message(chat_id=chat_id, text="❌ Quiz nahi mila ya khali hai.")
+        return
+
+    default_t = quiz.get("timer_seconds", 20)
+    keyboard = [
+        [
+            InlineKeyboardButton("10s", callback_data=f"gt_{quiz_id}_10"),
+            InlineKeyboardButton("15s", callback_data=f"gt_{quiz_id}_15"),
+            InlineKeyboardButton("20s", callback_data=f"gt_{quiz_id}_20"),
+        ],
+        [
+            InlineKeyboardButton("25s", callback_data=f"gt_{quiz_id}_25"),
+            InlineKeyboardButton("30s", callback_data=f"gt_{quiz_id}_30"),
+            InlineKeyboardButton("40s", callback_data=f"gt_{quiz_id}_40"),
+        ],
+        [
+            InlineKeyboardButton(f"⏭️ Quiz default ({default_t}s)", callback_data=f"gt_{quiz_id}_{default_t}")
+        ]
+    ]
+    await context.bot.send_message(
+        chat_id=chat_id,
+        text="⏱️ **Timer per question?**\n\nSelect a time — Quiz will start automatically after selection.",
+        parse_mode=ParseMode.MARKDOWN,
+        reply_markup=InlineKeyboardMarkup(keyboard)
+    )
 
 
 async def play_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1070,12 +1121,16 @@ async def play_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     parts = text.split("_", 1)
     if len(parts) > 1 and parts[1].strip():
         quiz_id = parts[1].split("@")[0].strip()
-        await start_quiz_session(quiz_id, update.effective_chat.id, context, starter_user=update.effective_user)
+        chat = update.effective_chat
+        if chat.type != "private":
+            await send_group_timer_prompt(quiz_id, chat.id, context)
+        else:
+            await start_quiz_session(quiz_id, chat.id, context, starter_user=update.effective_user)
     else:
         await list_quizzes_command(update, context)
 
 
-async def start_quiz_session(quiz_id: str, chat_id: int, context: ContextTypes.DEFAULT_TYPE, starter_user=None):
+async def start_quiz_session(quiz_id: str, chat_id: int, context: ContextTypes.DEFAULT_TYPE, starter_user=None, override_timer: Optional[int] = None):
     quiz = await db.get_quiz(quiz_id)
 
     if not quiz or not quiz.get("questions"):
@@ -1083,7 +1138,7 @@ async def start_quiz_session(quiz_id: str, chat_id: int, context: ContextTypes.D
         return
 
     questions = quiz["questions"]
-    timer = quiz.get("timer_seconds", 20)
+    timer = override_timer if override_timer is not None else quiz.get("timer_seconds", 20)
 
     # 1. Record Quiz Play and Alert Owner
     starter_id = starter_user.id if starter_user else 0
