@@ -136,7 +136,7 @@ def create_quiz_banner_image(
         footer_font = ImageFont.load_default()
 
     # Top Brand Ribbon
-    draw.text((margin + 45, margin + 35), "🎀 MAHI QUIZ BOT · LIVE CONTEST 🧸✨", fill=accent_pink, font=header_font)
+    draw.text((margin + 45, margin + 35), "🎯 MAHI QUIZ BOT · LIVE CONTEST ✨", fill=accent_pink, font=header_font)
     draw.line(
         [(margin + 45, margin + 75), (width - margin - 45, margin + 75)],
         fill=(65, 80, 130),
