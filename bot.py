@@ -257,10 +257,7 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["questions"] = []
 
     await update.message.reply_text(
-        "📝 **Naya Quiz Banayein!** 🎀\n\n"
-        "Apne **Quiz ka Title/Naam** bhejiye:\n"
-        "(Jaise: *Mahi Ki Cutie Quiz* ya *Masti Time GK*) 🥰✨\n\n"
-        "Nahi banana toh `/cancel` bol dena, katti ho jaungi 🥺",
+        "📝 **Naya Quiz Banayein**\n\nQuiz ka **Title / Naam** bhejein:\n*(Cancel: `/cancel`)*",
         parse_mode=ParseMode.MARKDOWN
     )
     return TITLE
@@ -311,10 +308,7 @@ async def newquiz_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["questions"] = []
 
     await update.message.reply_text(
-        "📝 **Naya Quiz Banayein!** 🎀\n\n"
-        "Sabse pehle apne **Quiz ka Title/Naam** bhejiye:\n"
-        "(Jaise: *Mahi Ki Cutie Quiz* ya *Class 10 Science*) 🥰✨\n\n"
-        "Nahi banana toh `/cancel` bol dena, katti ho jaungi 🥺",
+        "📝 **Naya Quiz Banayein**\n\nQuiz ka **Title / Naam** bhejein:\n*(Cancel: `/cancel`)*",
         parse_mode=ParseMode.MARKDOWN
     )
     return TITLE
@@ -325,12 +319,7 @@ async def newquiz_title(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["title"] = title
 
     await update.message.reply_text(
-        f"✅ Quiz Title set ho gaya: **{title}** 🎀💖\n\n"
-        "Ab jaldi-jaldi apne **Questions** bhejo na:\n\n"
-        " **Tarika 1:** Ek-ek sawal bhejo (step-by-step)\n"
-        "📄 **Tarika 2:** Saare sawal ek sath paste kal do (✅ tick format me)\n"
-        "📂 **Tarika 3:** `.txt` file bhej do\n\n"
-        "*(Jab saare sawal daal do toh **`/done`** bol dena ji!)* 🐣✨",
+        f"✅ **Title:** {title}\n\nAb **Questions** bhejein (text paste ya `.txt` file).\nComplete hone par **`/done`** likhein.",
         parse_mode=ParseMode.MARKDOWN
     )
     return QUESTION_PROMPT
@@ -379,8 +368,7 @@ async def newquiz_document(update: Update, context: ContextTypes.DEFAULT_TYPE):
             count = len(parsed)
             total = len(context.user_data["questions"])
             await update.message.reply_text(
-                f"Yayyy! File se **{count} Questions** add ho gaye! 📄🎉 (Total: {total})\n\n"
-                "Aur bhejo ya phir **`/done`** bol do na! 🐥",
+                f"✅ **{count} Questions** add ho gaye (Total: {total}).\nAur bhejein ya **`/done`** likhein.",
                 parse_mode=ParseMode.MARKDOWN
             )
             return QUESTION_PROMPT
@@ -458,9 +446,7 @@ async def newquiz_finish(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # Timer pucho last me
     await update.message.reply_text(
-        f"Yayyy! **{len(questions)} Questions** ready ho gaye! 🥳🎉\n\n"
-        "Bas aakhli cheez bata do — har sawal ke liye kitna **Timer (Seconds)** lagau? ⏰\n"
-        "(Jaise: 10, 15, 20, ya 30 seconds likh kar bhejo na)",
+        f"✅ **{len(questions)} Questions** ready!\n\nHar question ka **Timer (seconds me)** bhejein (e.g. `15`):",
         parse_mode=ParseMode.MARKDOWN
     )
     return TIMER
@@ -473,9 +459,7 @@ async def newquiz_timer(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["timer"] = timer
 
     await update.message.reply_text(
-        "📸 **Kya is quiz ke liye koi custom photo/poster lagana hai?** 🎀\n\n"
-        "• Apni gallery se koi bhi **Photo** bhej dijiye!\n"
-        "• Ya bina photo ke banana hai toh **`/skip`** likh dijiye (bot khud sundar HD poster bana dega) 🥰✨",
+        "🖼️ Quiz ke liye **Cover Image** bhejein ya **`/skip`** likhein:",
         parse_mode=ParseMode.MARKDOWN
     )
     return PHOTO_PROMPT
