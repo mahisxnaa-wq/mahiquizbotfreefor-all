@@ -590,24 +590,18 @@ async def send_quiz_card(chat_id, quiz_id, title, questions, timer, creator_name
     total_q = len(questions) if isinstance(questions, list) else 0
 
     card_text = (
-        f"╭━━━━━━━ ∙ʚ♡ɞ∙ ━━━━━━━╮\n"
-        f"   🎀 **𝐐𝐔𝐈𝐙 𝐈𝐍𝐅𝐎 𝐂𝐀𝐑𝐃** 🎀\n"
-        f"╰━━━━━━━ ∙ʚ♡ɞ∙ ━━━━━━━╯\n\n"
-        f"📚 **Quiz Naam:** {title}\n"
-        f"🔢 **Total Sawal:** {total_q}\n"
-        f"⏱️ **Timer:** {timer}s har sawal ke liye\n"
-        f"🆔 **Quiz ID:** `{quiz_id}`\n"
-        f"💰 **Entry:** 100% Free Sabke Liye 💖\n"
-        f"👑 **Creator:** {creator_name} ✨\n\n"
-        f"───────────────────────\n"
-        f"Quiz start ya share karne ke liye neeche button dabayein: 👇"
+        f"🎯 **{title}**\n\n"
+        f"• **Questions:** {total_q}\n"
+        f"• **Timer:** {timer}s per question\n"
+        f"• **Quiz ID:** `{quiz_id}`\n"
+        f"• **Creator:** {creator_name}\n\n"
+        f"Start ya share karne ke liye neeche button select karein:"
     )
 
     keyboard = [
-        [InlineKeyboardButton("🎯 Khelna Shuru Karo ▶️", callback_data=f"sq_{quiz_id}")],
-        [InlineKeyboardButton("🚀 Group Me Khelo ▶️", url=f"https://t.me/{bot_username}?startgroup=play_{quiz_id}")],
-        [InlineKeyboardButton("🔗 Friends / Group Ko Bhejo 📲", switch_inline_query=f"play_{quiz_id}")],
-        [InlineKeyboardButton("🖼️ Poster / Photo Badlein ✏️", url=f"https://t.me/{bot_username}?start=edit_{quiz_id}")],
+        [InlineKeyboardButton("▶️ Start Quiz", callback_data=f"sq_{quiz_id}")],
+        [InlineKeyboardButton("👥 Play in Group", url=f"https://t.me/{bot_username}?startgroup=play_{quiz_id}")],
+        [InlineKeyboardButton("🔗 Share Quiz", switch_inline_query=f"play_{quiz_id}")],
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
 
@@ -1809,23 +1803,18 @@ async def inline_query_handler(update: Update, context: ContextTypes.DEFAULT_TYP
     creator_name = quiz.get("creator_name", "MAHI 💖")
 
     card_text = (
-        f"╭━━━━━━━ ∙ʚ♡ɞ∙ ━━━━━━━╮\n"
-        f"   🎀 **𝐐𝐔𝐈𝐙 𝐈𝐍𝐅𝐎 𝐂𝐀𝐑𝐃** 🎀\n"
-        f"╰━━━━━━━ ∙ʚ♡ɞ∙ ━━━━━━━╯\n\n"
-        f"📚 **Quiz Naam:** {title}\n"
-        f"🔢 **Total Sawal:** {total_q}\n"
-        f"⏱️ **Timer:** {timer}s har sawal ke liye\n"
-        f"🆔 **Quiz ID:** `{quiz_id}`\n"
-        f"💰 **Entry:** 100% Free Sabke Liye 💖\n"
-        f"👑 **Creator:** {creator_name} ✨\n\n"
-        f"───────────────────────\n"
-        f"Quiz start ya share karne ke liye neeche button dabayein: 👇"
+        f"🎯 **{title}**\n\n"
+        f"• **Questions:** {total_q}\n"
+        f"• **Timer:** {timer}s per question\n"
+        f"• **Quiz ID:** `{quiz_id}`\n"
+        f"• **Creator:** {creator_name}\n\n"
+        f"Start ya share karne ke liye neeche button select karein:"
     )
 
     keyboard = [
-        [InlineKeyboardButton("🎯 Khelna Shuru Karo ▶️", url=f"https://t.me/{bot_username}?start=play_{quiz_id}")],
-        [InlineKeyboardButton("🚀 Group Me Khelo ▶️", url=f"https://t.me/{bot_username}?startgroup=play_{quiz_id}")],
-        [InlineKeyboardButton("🔗 Friends / Group Ko Bhejo 📲", switch_inline_query=f"play_{quiz_id}")],
+        [InlineKeyboardButton("▶️ Start Quiz", url=f"https://t.me/{bot_username}?start=play_{quiz_id}")],
+        [InlineKeyboardButton("👥 Play in Group", url=f"https://t.me/{bot_username}?startgroup=play_{quiz_id}")],
+        [InlineKeyboardButton("🔗 Share Quiz", switch_inline_query=f"play_{quiz_id}")],
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
 
