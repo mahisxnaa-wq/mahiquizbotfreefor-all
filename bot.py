@@ -1447,32 +1447,17 @@ async def finish_quiz_session(chat_id: int, context: ContextTypes.DEFAULT_TYPE):
     # Build result card
     medals = ["🥇", "🥈", "🥉"]
     result_text = (
-        f"╭━━━━━━━ ∙ʚ♡ɞ∙ ━━━━━━━╮\n"
-        f"  🏆 **𝐌𝐄𝐋𝐀 𝐐𝐔𝐈𝐙 𝐊𝐇𝐀𝐓𝐀𝐌 𝐇𝐎 𝐆𝐀𝐘𝐀!** 🏆\n"
-        f"╰━━━━━━━ ∙ʚ♡ɞ∙ ━━━━━━━╯\n\n"
-        f"📖 **{title}** | 🔢 Total Sawal: {total_q}\n\n"
-        f"✨ **TOP CHAMPIONS RANKING** ✨\n"
-        f"{'─' * 32}\n"
+        f"🏆 **QUIZ COMPLETED — LEADERBOARD**\n\n"
+        f"📖 **{title}** | 🔢 Questions: `{total_q}`\n"
+        f"{'─' * 30}\n"
     )
 
     for rank, s in enumerate(user_stats[:15], start=1):
         medal = medals[rank - 1] if rank <= len(medals) else f"`{rank}.`"
-        
-        # Accuracy bar
-        acc = s['accuracy']
-        if acc >= 80:
-            acc_emoji = "🌟"
-        elif acc >= 50:
-            acc_emoji = "✨"
-        else:
-            acc_emoji = "🐥"
-
         result_text += (
             f"{medal} **{s['name']}**\n"
-            f"   🎯 Score: `{s['score']:.0f}` | ⏱ Time: `{s['time_str']}`\n"
-            f"   ✅ Sahi: `{s['correct']}` | ❌ Galat: `{s['wrong']}` | ⏭ Chhode: `{s['skipped']}`\n"
-            f"   {acc_emoji} Accuracy: `{s['accuracy']:.1f}%`\n"
-            f"{'─' * 32}\n"
+            f"   🎯 Score: `{s['score']:.0f}` | ⏱️ Time: `{s['time_str']}` | 📊 Accuracy: `{s['accuracy']:.1f}%`\n"
+            f"   ✅ Correct: `{s['correct']}` | ❌ Wrong: `{s['wrong']}` | ⏭️ Skipped: `{s['skipped']}`\n\n"
         )
 
     await context.bot.send_message(
