@@ -222,6 +222,8 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             quiz = await db.get_quiz(quiz_id)
             if quiz:
                 if chat.type != "private":
+                    if not await is_group_admin(update, context):
+                        return ConversationHandler.END
                     # Group me pehle timer select karne ka option dikhao
                     await send_group_timer_prompt(quiz_id, chat_id, context)
                     return ConversationHandler.END
@@ -1018,6 +1020,8 @@ async def edit_remove_q_input(update: Update, context: ContextTypes.DEFAULT_TYPE
 # ---------------------- PLAY QUIZ / LIVE ENGINE ----------------------
 
 async def list_quizzes_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_chat.type != "private" and not await is_group_admin(update, context):
+        return
     quizzes = await db.get_all_quizzes(limit=10)
     if not quizzes:
         msg = "Abhi koi quiz available nahi hai. `/newquiz` se pehla quiz banayein!"
@@ -1064,10 +1068,14 @@ async def handle_callback_query(update: Update, context: ContextTypes.DEFAULT_TY
         quiz_id = data[3:]
         chat = update.effective_chat
         if chat.type != "private":
+            if not await is_group_admin(update, context):
+                return
             await send_group_timer_prompt(quiz_id, chat.id, context)
         else:
             await start_quiz_session(quiz_id, chat.id, context, starter_user=update.effective_user)
     elif data.startswith("gt_"):
+        if update.effective_chat.type != "private" and not await is_group_admin(update, context):
+            return
         parts = data.split("_", 2)
         if len(parts) == 3 and parts[2].isdigit():
             quiz_id = parts[1]
@@ -1117,11 +1125,13 @@ async def send_group_timer_prompt(quiz_id: str, chat_id: int, context: ContextTy
 
 
 async def play_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    chat = update.effective_chat
+    if chat.type != "private" and not await is_group_admin(update, context):
+        return
     text = update.message.text
     parts = text.split("_", 1)
     if len(parts) > 1 and parts[1].strip():
         quiz_id = parts[1].split("@")[0].strip()
-        chat = update.effective_chat
         if chat.type != "private":
             await send_group_timer_prompt(quiz_id, chat.id, context)
         else:
@@ -1205,6 +1215,7 @@ async def start_quiz_session(quiz_id: str, chat_id: int, context: ContextTypes.D
         "title": quiz["title"],
         "timer": timer,
         "questions": questions,
+        "starter_id": starter_id,
         "current_index": 0,
         "scores": {},           # user_id -> correct count
         "wrong": {},            # user_id -> wrong count
@@ -1470,7 +1481,7 @@ async def finish_quiz_session(chat_id: int, context: ContextTypes.DEFAULT_TYPE):
 # ---------------------- LEADERBOARD & ADMIN ----------------------
 
 async def is_group_admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
-    """Check karo ki user group ka admin/owner hai ya nahi"""
+    """Check karo ki user group ka admin/owner hai ya usne ye quiz start kiya hai"""
     chat = update.effective_chat
     user_id = update.effective_user.id
 
@@ -1478,8 +1489,13 @@ async def is_group_admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     if chat.type == "private":
         return True
 
-    # Bot admin list me hai
-    if user_id in config.ADMIN_IDS:
+    # Bot Owner / Admin list me hai
+    if is_real_owner(user_id):
+        return True
+
+    # Jisne ye quiz start kiya hai wo bhi control kar sakta hai
+    session = active_sessions.get(chat.id)
+    if session and session.get("starter_id") == user_id:
         return True
 
     # Group admin/owner check
