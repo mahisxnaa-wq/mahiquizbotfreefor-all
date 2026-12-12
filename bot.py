@@ -18,6 +18,7 @@ from telegram import (
     InlineKeyboardMarkup,
     Poll,
     InlineQueryResultArticle,
+    InlineQueryResultCachedPhoto,
     InputTextMessageContent,
 )
 from telegram.constants import ParseMode
@@ -35,10 +36,109 @@ from telegram.ext import (
 )
 from telegram.request import HTTPXRequest
 
+import textwrap
+from PIL import Image, ImageDraw, ImageFont
+
 import config
 from database import Database
 from parser import parse_questions_from_text
-from image_generator import create_question_image, create_quiz_banner_image
+
+try:
+    from image_generator import create_question_image, create_quiz_banner_image
+except ImportError:
+    try:
+        from image_generator import create_question_image
+    except Exception:
+        def create_question_image(*args, **kwargs):
+            return None
+
+    def create_quiz_banner_image(
+        title: str,
+        total_q: int,
+        timer: int,
+        creator_name: str = "MAHI 💖",
+        quiz_id: str = "QUIZ"
+    ) -> io.BytesIO:
+        """Quiz Card ke liye ek super attractive HD Poster / Banner create karta hai"""
+        width, height = 1200, 675
+        bg_color = (20, 24, 45)
+        card_bg = (30, 36, 68)
+        accent_pink = (255, 105, 180)
+        accent_blue = (78, 161, 255)
+        gold_color = (255, 215, 0)
+        text_white = (255, 255, 255)
+        subtext_color = (190, 205, 235)
+
+        img = Image.new("RGB", (width, height), bg_color)
+        draw = ImageDraw.Draw(img)
+
+        margin = 35
+        draw.rounded_rectangle(
+            [margin - 5, margin - 5, width - margin + 5, height - margin + 5],
+            radius=28,
+            outline=accent_pink,
+            width=3
+        )
+        draw.rounded_rectangle(
+            [margin, margin, width - margin, height - margin],
+            radius=25,
+            fill=card_bg
+        )
+
+        try:
+            header_font = ImageFont.truetype("arial.ttf", 26)
+            title_font = ImageFont.truetype("arial.ttf", 46)
+            stat_num_font = ImageFont.truetype("arial.ttf", 36)
+            stat_label_font = ImageFont.truetype("arial.ttf", 22)
+            footer_font = ImageFont.truetype("arial.ttf", 24)
+        except Exception:
+            header_font = ImageFont.load_default()
+            title_font = ImageFont.load_default()
+            stat_num_font = ImageFont.load_default()
+            stat_label_font = ImageFont.load_default()
+            footer_font = ImageFont.load_default()
+
+        draw.text((margin + 45, margin + 35), "🎀 MAHI QUIZ BOT · LIVE CONTEST ✨", fill=accent_pink, font=header_font)
+        draw.line([(margin + 45, margin + 75), (width - margin - 45, margin + 75)], fill=(65, 80, 130), width=2)
+
+        clean_title = (title or "Quiz Contest").strip()
+        wrapped_title = textwrap.fill(clean_title, width=32)
+        draw.text((margin + 45, margin + 110), wrapped_title, fill=text_white, font=title_font)
+
+        stats_y = margin + 330
+        card_width = 320
+        card_height = 130
+        spacing = 40
+        start_x = margin + 55
+
+        stat_data = [
+            ("TOTAL SAWAL", f"{total_q} Questions", accent_blue),
+            ("TIMER", f"{timer}s Har Sawal", gold_color),
+            ("CREATOR", f"{creator_name[:18]}", accent_pink)
+        ]
+
+        for i, (label, val, accent) in enumerate(stat_data):
+            x = start_x + i * (card_width + spacing)
+            draw.rounded_rectangle(
+                [x, stats_y, x + card_width, stats_y + card_height],
+                radius=18,
+                fill=(42, 50, 92),
+                outline=accent,
+                width=2
+            )
+            draw.text((x + 25, stats_y + 22), label, fill=subtext_color, font=stat_label_font)
+            draw.text((x + 25, stats_y + 60), val, fill=text_white, font=stat_num_font)
+
+        footer_y = height - margin - 65
+        draw.line([(margin + 45, footer_y - 15), (width - margin - 45, footer_y - 15)], fill=(65, 80, 130), width=2)
+        draw.text((margin + 50, footer_y), f"🆔 QUIZ ID: {quiz_id}", fill=gold_color, font=footer_font)
+        draw.text((width - margin - 350, footer_y), "🎯 100% Free Sabke Liye · Play Now ▶️", fill=subtext_color, font=footer_font)
+
+        bio = io.BytesIO()
+        bio.name = f"quiz_{quiz_id}.jpg"
+        img.save(bio, "JPEG", quality=92)
+        bio.seek(0)
+        return bio
 
 # Logging setup
 logging.basicConfig(
@@ -142,12 +242,12 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if chat.type != "private":
         bot_username = (await context.bot.get_me()).username
         keyboard = [
-            [InlineKeyboardButton("🍼 Naya Quiz Banayein (Private Me) 🎀", url=f"https://t.me/{bot_username}?start=newquiz")]
+            [InlineKeyboardButton(" Naya Quiz Banayein (Private Me) 🎀", url=f"https://t.me/{bot_username}?start=newquiz")]
         ]
         await update.message.reply_text(
             "Arey re! 🥺 Quiz creation group me nahi hota ji!\n\n"
             "Group me hum sirf **masti se quiz khelte hain!** 🎯\n"
-            "Naya quiz banane ke liye mujhe **Private (DM) me message karo na**! 🧸💖",
+            "Naya quiz banane ke liye mujhe **Private (DM) me message karo na**! 💖",
             reply_markup=InlineKeyboardMarkup(keyboard)
         )
         return ConversationHandler.END
@@ -157,8 +257,8 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["questions"] = []
 
     await update.message.reply_text(
-        "📝 **Mela Naya Pyala Quiz Banayein!** 🧸🎀\n\n"
-        "Apne pyale-pyale **Quiz ka Naam/Title** batao na:\n"
+        "📝 **Naya Quiz Banayein!** 🎀\n\n"
+        "Apne **Quiz ka Title/Naam** bhejiye:\n"
         "(Jaise: *Mahi Ki Cutie Quiz* ya *Masti Time GK*) 🥰✨\n\n"
         "Nahi banana toh `/cancel` bol dena, katti ho jaungi 🥺",
         parse_mode=ParseMode.MARKDOWN
@@ -168,8 +268,8 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     help_text = (
-        "📖 **Meli Pyali Help Guide Suno Na:** 🧸🎀\n\n"
-        "• `/start` ya `/newquiz` - Pyala sa naya quiz banao 🍼\n"
+        "📖 **Bot Help Guide:** 🎀\n\n"
+        "• `/start` ya `/newquiz` - Naya quiz banayein \n"
         "• `/quizzes` - Saare quizzes ki list dekho 📋\n"
         "• `/leaderboard` - Sabse aage kaun hai dekho 🏆\n"
         "• `/edit QUIZ_ID` - Apne quiz me kuch bhi badlo ✏️\n"
@@ -182,7 +282,7 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "Option 2\n"
         "Option 3 ✅\n"
         "Option 4\n"
-        "Ex:- Pyala sa explanation\n"
+        "Ex:- Explanation yahan likhein\n"
         "```"
     )
     if update.callback_query:
@@ -198,11 +298,11 @@ async def newquiz_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if chat.type != "private":
         bot_username = (await context.bot.get_me()).username
         keyboard = [
-            [InlineKeyboardButton("🍼 Naya Quiz Banayein (Private Me) 🎀", url=f"https://t.me/{bot_username}?start=newquiz")]
+            [InlineKeyboardButton(" Naya Quiz Banayein (Private Me) 🎀", url=f"https://t.me/{bot_username}?start=newquiz")]
         ]
         await update.message.reply_text(
             "Arey re! 🥺 Quiz creation group me nahi hota ji!\n\n"
-            "Naya quiz banane ke liye mujhe **Private (DM) me message karo na**! 🧸💖",
+            "Naya quiz banane ke liye mujhe **Private (DM) me message karo na**! 💖",
             reply_markup=InlineKeyboardMarkup(keyboard)
         )
         return ConversationHandler.END
@@ -211,8 +311,8 @@ async def newquiz_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["questions"] = []
 
     await update.message.reply_text(
-        "📝 **Mela Naya Pyala Quiz Banayein!** 🧸🎀\n\n"
-        "Sabse pehle apne pyale se **Quiz ka Naam/Title** batao na:\n"
+        "📝 **Naya Quiz Banayein!** 🎀\n\n"
+        "Sabse pehle apne **Quiz ka Title/Naam** bhejiye:\n"
         "(Jaise: *Mahi Ki Cutie Quiz* ya *Class 10 Science*) 🥰✨\n\n"
         "Nahi banana toh `/cancel` bol dena, katti ho jaungi 🥺",
         parse_mode=ParseMode.MARKDOWN
@@ -225,9 +325,9 @@ async def newquiz_title(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["title"] = title
 
     await update.message.reply_text(
-        f"Awwww! Kitna pyala naam hai: **{title}** 🎀💖\n\n"
+        f"✅ Quiz Title set ho gaya: **{title}** 🎀💖\n\n"
         "Ab jaldi-jaldi apne **Questions** bhejo na:\n\n"
-        "🍼 **Tarika 1:** Ek-ek sawal bhejo (main help kalungi)\n"
+        " **Tarika 1:** Ek-ek sawal bhejo (step-by-step)\n"
         "📄 **Tarika 2:** Saare sawal ek sath paste kal do (✅ tick format me)\n"
         "📂 **Tarika 3:** `.txt` file bhej do\n\n"
         "*(Jab saare sawal daal do toh **`/done`** bol dena ji!)* 🐣✨",
@@ -248,7 +348,7 @@ async def newquiz_question(update: Update, context: ContextTypes.DEFAULT_TYPE):
         count = len(parsed)
         total = len(context.user_data["questions"])
         await update.message.reply_text(
-            f"Waaaah! **{count} Questions** add ho gaye! 🧸🎉 (Total: {total})\n\n"
+            f"Waaaah! **{count} Questions** add ho gaye! 🎉 (Total: {total})\n\n"
             "Aur bhejna hai toh bhejte laho, ya phir **`/done`** bol do na! 🐥",
             parse_mode=ParseMode.MARKDOWN
         )
@@ -324,7 +424,7 @@ async def newquiz_correct(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     await update.message.reply_text(
         "💡 Is sawal ka koi **Pyala sa Explanation** dena hai kya?\n"
-        "Agar nahi dena toh `/skip` bol do na! 🍼"
+        "Agar nahi dena toh `/skip` bol do na! "
     )
     return EXPLANATION_PROMPT
 
@@ -343,7 +443,7 @@ async def newquiz_explanation(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     q_count = len(context.user_data["questions"])
     await update.message.reply_text(
-        f"Yayyy! **Question #{q_count}** add ho gaya! 🧸💖\n\n"
+        f"Yayyy! **Question #{q_count}** add ho gaya! 💖\n\n"
         "Agla sawal bhejo na, ya phir **`/done`** bol do! 🐣",
         parse_mode=ParseMode.MARKDOWN
     )
@@ -353,13 +453,13 @@ async def newquiz_explanation(update: Update, context: ContextTypes.DEFAULT_TYPE
 async def newquiz_finish(update: Update, context: ContextTypes.DEFAULT_TYPE):
     questions = context.user_data.get("questions", [])
     if not questions:
-        await update.message.reply_text("Hawww! Koi question hi nahi diya? Quiz cancel ho gaya 🥺💔")
+        await update.message.reply_text("❌ Koi question add nahi kiya gaya. Quiz cancel ho gaya.")
         return ConversationHandler.END
 
     # Timer pucho last me
     await update.message.reply_text(
         f"Yayyy! **{len(questions)} Questions** ready ho gaye! 🥳🎉\n\n"
-        "Bas aakhli cheez bata do — har sawal ke liye kitna **Timer (Seconds)** lagau? ⏰🍼\n"
+        "Bas aakhli cheez bata do — har sawal ke liye kitna **Timer (Seconds)** lagau? ⏰\n"
         "(Jaise: 10, 15, 20, ya 30 seconds likh kar bhejo na)",
         parse_mode=ParseMode.MARKDOWN
     )
@@ -373,7 +473,7 @@ async def newquiz_timer(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["timer"] = timer
 
     await update.message.reply_text(
-        "📸 **Kya is quiz ke liye koi pyari si photo/poster lagana hai?** 🧸🎀\n\n"
+        "📸 **Kya is quiz ke liye koi custom photo/poster lagana hai?** 🎀\n\n"
         "• Apni gallery se koi bhi **Photo** bhej dijiye!\n"
         "• Ya bina photo ke banana hai toh **`/skip`** likh dijiye (bot khud sundar HD poster bana dega) 🥰✨",
         parse_mode=ParseMode.MARKDOWN
@@ -412,7 +512,7 @@ async def newquiz_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def cancel_conversation(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
-    await update.message.reply_text("Hawww! Cancel kar diya? Main katti ho gayi abhi 🥺💔")
+    await update.message.reply_text("❌ Quiz creation cancel kar diya gaya hai.")
     return ConversationHandler.END
 
 
@@ -472,7 +572,7 @@ async def notify_owner_quiz_created(user, quiz_id: str, title: str, question_cou
         now_str = datetime.datetime.now().strftime("%d %b %Y, %I:%M %p")
         msg = (
             f"╭━━━━━━━ ∙ʚ♡ɞ∙ ━━━━━━━╮\n"
-            f"   🎉 **NAYA QUIZ BAN GAYA HAI!** 🎀🍼\n"
+            f"   🎉 **NAYA QUIZ BAN GAYA HAI!** 🎀\n"
             f"╰━━━━━━━ ∙ʚ♡ɞ∙ ━━━━━━━╯\n\n"
             f"👑 **Banane Wala (Creator):**\n"
             f"   • Naam: **{user.first_name or 'User'}**\n"
@@ -487,7 +587,7 @@ async def notify_owner_quiz_created(user, quiz_id: str, title: str, question_cou
             f"   • Khelne Ka Command: `/play_{quiz_id}`\n\n"
             f"🕒 **Time:** `{now_str}`\n"
             f"───────────────────────\n"
-            f"Dekho mela pyala bot kitna active chal raha hai! 🥰✨"
+            f"Bot active aur smoothly kaam kar raha hai. ✨"
         )
         await context.bot.send_message(
             chat_id=config.OWNER_ID,
@@ -507,25 +607,22 @@ async def send_quiz_card(chat_id, quiz_id, title, questions, timer, creator_name
 
     card_text = (
         f"╭━━━━━━━ ∙ʚ♡ɞ∙ ━━━━━━━╮\n"
-        f"   🎀 **𝐌𝐄𝐋𝐀 𝐏𝐘𝐀𝐋𝐀 𝐐𝐔𝐈𝐙 𝐂𝐀𝐑𝐃** 🎀\n"
+        f"   🎀 **𝐐𝐔𝐈𝐙 𝐈𝐍𝐅𝐎 𝐂𝐀𝐑𝐃** 🎀\n"
         f"╰━━━━━━━ ∙ʚ♡ɞ∙ ━━━━━━━╯\n\n"
         f"📚 **Quiz Naam:** {title}\n"
         f"🔢 **Total Sawal:** {total_q}\n"
         f"⏱️ **Timer:** {timer}s har sawal ke liye\n"
         f"🆔 **Quiz ID:** `{quiz_id}`\n"
         f"💰 **Entry:** 100% Free Sabke Liye 💖\n"
-        f"👑 **Creator:** {creator_name} 🍼✨\n\n"
+        f"👑 **Creator:** {creator_name} ✨\n\n"
         f"───────────────────────\n"
-        f"Khelna hai toh neeche pyala sa button dabao na! 👇🥰"
+        f"Quiz start ya share karne ke liye neeche button dabayein: 👇"
     )
-
-    share_text = f"🎯 *{title}*\n🔢 Total: {total_q} Sawal | ⏱️ {timer}s har sawal\n\nAbhi khelo dosto! 👇"
-    share_url = f"https://t.me/share/url?url=https://t.me/{bot_username}?start=play_{quiz_id}&text={urllib.parse.quote(share_text)}"
 
     keyboard = [
         [InlineKeyboardButton("🎯 Khelna Shuru Karo ▶️", callback_data=f"sq_{quiz_id}")],
         [InlineKeyboardButton("🚀 Group Me Khelo ▶️", url=f"https://t.me/{bot_username}?startgroup=play_{quiz_id}")],
-        [InlineKeyboardButton("🔗 Friends / Group Ko Bhejo 📲", url=share_url)],
+        [InlineKeyboardButton("🔗 Friends / Group Ko Bhejo 📲", switch_inline_query=f"play_{quiz_id}")],
         [InlineKeyboardButton("🖼️ Poster / Photo Badlein ✏️", url=f"https://t.me/{bot_username}?start=edit_{quiz_id}")],
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
@@ -577,7 +674,7 @@ async def edit_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         link = f"https://t.me/{bot_username}?start=edit_{quiz_id}" if quiz_id else f"https://t.me/{bot_username}"
         keyboard = [[InlineKeyboardButton("✏️ Private Me Edit Karein 🎀", url=link)]]
         await update.message.reply_text(
-            "Arey re! 🥺 Quiz edit group me nahi karte ji! Mujhe **Private (DM) me /edit bhejo na**! 🧸💖",
+            "Arey re! 🥺 Quiz edit group me nahi karte ji! Mujhe **Private (DM) me /edit bhejo na**! 💖",
             reply_markup=InlineKeyboardMarkup(keyboard)
         )
         return ConversationHandler.END
@@ -606,7 +703,7 @@ def build_edit_menu_text(quiz, status_line=""):
     timer = quiz.get("timer_seconds", 20)
     questions = quiz.get("questions", [])
 
-    text = f"✏️ **Mela Quiz Edit Menu** 🎀🧸\n\n"
+    text = f"✏️ **Quiz Edit Menu** 🎀\n\n"
     if status_line:
         text += f"{status_line}\n\n"
     text += (
@@ -614,7 +711,7 @@ def build_edit_menu_text(quiz, status_line=""):
         f"🔢 **Total Sawal:** {len(questions)}\n"
         f"⏱️ **Timer:** {timer}s\n"
         f"🆔 **ID:** `{quiz_id}`\n\n"
-        f"Batao aapke liye kya badlu? 🥺👉👈"
+        f"Kya edit karna hai? Neeche se select karein:"
     )
     return text
 
@@ -682,7 +779,7 @@ async def edit_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
     elif data == "edit_photo":
         await query.message.reply_text(
-            "🖼️ **Quiz Ki Nayi Photo / Poster Bhejo:** 🧸🎀\n\n"
+            "🖼️ **Quiz Ki Nayi Photo / Poster Bhejo:** 🎀\n\n"
             "• Apni gallery se koi bhi pyari si **Photo** bhej dijiye!\n"
             "• Agar custom photo hata kar default HD poster lagana hai, toh **`/remove_photo`** likhein.\n"
             "• Cancel karne ke liye **`/cancel`** likhein.",
@@ -756,7 +853,7 @@ async def edit_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
         except Exception:
             pass
 
-        await query.message.reply_text("Awwww! Saare changes save ho gaye ji! 💖🧸")
+        await query.message.reply_text("✅ Saare changes save ho gaye hain!")
         await send_quiz_card(
             query.message.chat_id,
             quiz_id,
@@ -1048,7 +1145,7 @@ async def start_quiz_session(quiz_id: str, chat_id: int, context: ContextTypes.D
 
             owner_alert = (
                 f"╭━━━━━━━ ∙ʚ♡ɞ∙ ━━━━━━━╮\n"
-                f"   🚀 **QUIZ PLAY / SHARE HUA!** 🎯🧸\n"
+                f"   🚀 **QUIZ PLAY / SHARE HUA!** 🎯\n"
                 f"╰━━━━━━━ ∙ʚ♡ɞ∙ ━━━━━━━╯\n\n"
                 f"📚 **Quiz Title:** **{quiz['title']}**\n"
                 f"🆔 **Quiz ID:** `{quiz_id}`\n"
@@ -1060,7 +1157,7 @@ async def start_quiz_session(quiz_id: str, chat_id: int, context: ContextTypes.D
                 f"🔥 **Is Quiz Ka Total Plays:** `{total_plays}` baar\n"
                 f"🕒 **Time:** `{now_str}`\n"
                 f"───────────────────────\n"
-                f"Mela bot sab jagah masti se chal raha hai! 🥳✨"
+                f"Quiz session successfully start ho gaya. ✨"
             )
             await context.bot.send_message(
                 chat_id=config.OWNER_ID,
@@ -1088,14 +1185,14 @@ async def start_quiz_session(quiz_id: str, chat_id: int, context: ContextTypes.D
         chat_id=chat_id,
         text=(
             f"╭━━━━━━━ ∙ʚ♡ɞ∙ ━━━━━━━╮\n"
-            f"   🧸 **𝐐𝐔𝐈𝐙 𝐒𝐇𝐔𝐑𝐔 𝐇𝐎 𝐑𝐀𝐇𝐀 𝐇𝐀𝐈** 🧸\n"
+            f"    **𝐐𝐔𝐈𝐙 𝐒𝐇𝐔𝐑𝐔 𝐇𝐎 𝐑𝐀𝐇𝐀 𝐇𝐀𝐈** \n"
             f"╰━━━━━━━ ∙ʚ♡ɞ∙ ━━━━━━━╯\n\n"
             f"📖 **Quiz:** 📚 {quiz['title']}\n"
             f"🔢 **Questions:** {len(questions)} Sawal\n"
             f"⏱️ **Timer:** {timer}s har sawal ke liye\n"
             f"👑 **Creator:** {quiz.get('creator_name', 'Mahi')} 💖\n\n"
             f"───────────────────────\n"
-            f"🍼 Jaldi jaldi tayyar ho jao sab...\n"
+            f" Jaldi jaldi tayyar ho jao sab...\n"
             f"🏃‍♀️💨 **3... 2... 1... GO!** 🎯✨"
         ),
         parse_mode=ParseMode.MARKDOWN
@@ -1401,7 +1498,7 @@ async def stop_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def fast_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """/fast 10 - Timer kam karna (sirf admin)"""
     if not await is_group_admin(update, context):
-        await update.message.reply_text("Hawww! Sirf admin hi timer fast kar sakte hain 🥺")
+        await update.message.reply_text("⚠️ Sirf group admin hi timer fast kar sakte hain 🥺")
         return
 
     chat_id = update.effective_chat.id
@@ -1428,7 +1525,7 @@ async def fast_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def slow_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """/slow 30 - Timer badhaana (sirf admin)"""
     if not await is_group_admin(update, context):
-        await update.message.reply_text("Hawww! Sirf admin hi timer slow kar sakte hain 🥺")
+        await update.message.reply_text("⚠️ Sirf group admin hi timer slow kar sakte hain 🥺")
         return
 
     chat_id = update.effective_chat.id
@@ -1446,7 +1543,7 @@ async def slow_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     session["timer"] = new_timer
     await update.message.reply_text(
-        f"🐢 **Aaram-aaram se khelo ab!** 🍼\nTimer slow kar diya: **{new_timer}s**",
+        f"🐢 **Aaram-aaram se khelo ab!** \nTimer slow kar diya: **{new_timer}s**",
         parse_mode=ParseMode.MARKDOWN
     )
 
@@ -1480,20 +1577,20 @@ async def broadcast_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """/broadcast - Owner Broadcast Help & Hub"""
     user_id = update.effective_user.id
     if not is_real_owner(user_id):
-        await update.message.reply_text("🚫 **Access Denied!**\n\nHawww! Yeh secret command sirf mela **Real Owner (MAHI 💖)** hi use kar sakti hai! Aap ise use nahi kar sakte ji. 🥺👑", parse_mode=ParseMode.MARKDOWN)
+        await update.message.reply_text("🚫 **Access Denied!**\n\n⚠️ Yeh command sirf **Bot Owner (MAHI)** ke liye hai.", parse_mode=ParseMode.MARKDOWN)
         return
 
     msg_to_send = " ".join(context.args).strip()
     if not msg_to_send:
         guide = (
             "╭━━━━━ 📢 **OWNER BROADCAST & CONTROL HUB** ━━━━━╮\n"
-            f"  👑 **Mela Owner Control Panel (MAHI 💖)** 🎀\n"
+            f"  👑 **Owner Control Panel (MAHI 💖)** 🎀\n"
             "╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n\n"
             "📢 **BROADCAST COMMANDS:**\n"
             "🏰 **1. Sirf Saare Groups Me Bhejna Ho:**\n"
-            "`/broadcastgroup Aapka pyala message yahan` (ya `/bg`)\n\n"
+            "`/broadcastgroup Aapka message yahan` (ya `/bg`)\n\n"
             "👤 **2. Sirf Private (DM) Users Ko Bhejna Ho:**\n"
-            "`/broadcastprivate Aapka pyala message yahan` (ya `/bp`)\n\n"
+            "`/broadcastprivate Aapka message yahan` (ya `/bp`)\n\n"
             "📊 **OWNER STATS & TRACKING COMMANDS:**\n"
             "👑 `/quizstats` (ya `/creators`) - Kon kitna quiz banaya dekhne ke liye\n"
             "📍 `/quizshares` (ya `/shares`) - Kahan kahan quiz khela/share hua dekhne ke liye\n"
@@ -1512,14 +1609,14 @@ async def broadcast_group_command(update: Update, context: ContextTypes.DEFAULT_
     """/broadcastgroup <msg> - Sirf saare groups me message bhejna"""
     user_id = update.effective_user.id
     if not is_real_owner(user_id):
-        await update.message.reply_text("🚫 **Access Denied!**\n\nHawww! Yeh secret command sirf mela **Real Owner (MAHI 💖)** hi use kar sakti hai! Aap ise use nahi kar sakte ji. 🥺👑", parse_mode=ParseMode.MARKDOWN)
+        await update.message.reply_text("🚫 **Access Denied!**\n\n⚠️ Yeh command sirf **Bot Owner (MAHI)** ke liye hai.", parse_mode=ParseMode.MARKDOWN)
         return
 
     msg_to_send = " ".join(context.args).strip()
     if not msg_to_send:
         await update.message.reply_text(
             "Arey re! Message toh likho na sath me 🥺:\n"
-            "Usage: `/broadcastgroup Aapka pyala message yahan`",
+            "Usage: `/broadcastgroup Aapka message yahan`",
             parse_mode=ParseMode.MARKDOWN
         )
         return
@@ -1548,11 +1645,11 @@ async def broadcast_group_command(update: Update, context: ContextTypes.DEFAULT_
 
     await status_msg.edit_text(
         f"╭━━━━━ 📢 **GROUP BROADCAST DONE** ━━━━━╮\n"
-        f"  🎉 **Masti Se Message Pahunch Gaya!** 🧸\n"
+        f"  🎉 **Masti Se Message Pahunch Gaya!** \n"
         f"╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n\n"
         f"✅ **Sent Successfully:** `{success_count}` Groups\n"
         f"⚠️ **Failed / Left:** `{fail_count}` Groups\n"
-        f"🏰 **Total Attempted:** `{len(group_ids)}` Groups 🍼✨",
+        f"🏰 **Total Attempted:** `{len(group_ids)}` Groups ✨",
         parse_mode=ParseMode.MARKDOWN
     )
 
@@ -1561,14 +1658,14 @@ async def broadcast_private_command(update: Update, context: ContextTypes.DEFAUL
     """/broadcastprivate <msg> - Sirf saare private users ko message bhejna"""
     user_id = update.effective_user.id
     if not is_real_owner(user_id):
-        await update.message.reply_text("🚫 **Access Denied!**\n\nHawww! Yeh secret command sirf mela **Real Owner (MAHI 💖)** hi use kar sakti hai! Aap ise use nahi kar sakte ji. 🥺👑", parse_mode=ParseMode.MARKDOWN)
+        await update.message.reply_text("🚫 **Access Denied!**\n\n⚠️ Yeh command sirf **Bot Owner (MAHI)** ke liye hai.", parse_mode=ParseMode.MARKDOWN)
         return
 
     msg_to_send = " ".join(context.args).strip()
     if not msg_to_send:
         await update.message.reply_text(
             "Arey re! Message toh likho na sath me 🥺:\n"
-            "Usage: `/broadcastprivate Aapka pyala message yahan`",
+            "Usage: `/broadcastprivate Aapka message yahan`",
             parse_mode=ParseMode.MARKDOWN
         )
         return
@@ -1597,11 +1694,11 @@ async def broadcast_private_command(update: Update, context: ContextTypes.DEFAUL
 
     await status_msg.edit_text(
         f"╭━━━━━ 📢 **PRIVATE BROADCAST DONE** ━━━━━╮\n"
-        f"  🎉 **Masti Se Message Pahunch Gaya!** 🧸\n"
+        f"  🎉 **Masti Se Message Pahunch Gaya!** \n"
         f"╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n\n"
         f"✅ **Sent Successfully:** `{success_count}` Users\n"
         f"⚠️ **Blocked / Inactive:** `{fail_count}` Users\n"
-        f"👤 **Total Users:** `{len(users)}` Users 🍼✨",
+        f"👤 **Total Users:** `{len(users)}` Users ✨",
         parse_mode=ParseMode.MARKDOWN
     )
 
@@ -1677,7 +1774,7 @@ async def notify_owner_about_new_group(chat, from_user, context):
 
         alert_text = (
             f"╭━━━━━ 🔔 **NEW GROUP ALERT** ━━━━━╮\n"
-            f"  🎉 **Mela Bot Naye Group Me Add Hua!** 🧸\n"
+            f"  🎉 **Bot Naye Group Me Add Hua!** \n"
             f"╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n\n"
             f"🏷️ **Group Name:** {chat.title}\n"
             f"🆔 **Group ID:** `{chat.id}`\n"
@@ -1687,7 +1784,7 @@ async def notify_owner_about_new_group(chat, from_user, context):
             f"• Naam: {user_name}\n"
             f"• Username: {user_handle}\n"
             f"• User ID: `{user_id_str}`\n\n"
-            f"📅 **Waqt:** {datetime.datetime.now().strftime('%d-%m-%Y %I:%M %p')} 🍼✨"
+            f"📅 **Waqt:** {datetime.datetime.now().strftime('%d-%m-%Y %I:%M %p')} ✨"
         )
 
         for admin_id in config.ADMIN_IDS:
@@ -1729,43 +1826,52 @@ async def inline_query_handler(update: Update, context: ContextTypes.DEFAULT_TYP
 
     card_text = (
         f"╭━━━━━━━ ∙ʚ♡ɞ∙ ━━━━━━━╮\n"
-        f"   🎀 **𝐌𝐄𝐋𝐀 𝐏𝐘𝐀𝐋𝐀 𝐐𝐔𝐈𝐙 𝐂𝐀𝐑𝐃** 🎀\n"
+        f"   🎀 **𝐐𝐔𝐈𝐙 𝐈𝐍𝐅𝐎 𝐂𝐀𝐑𝐃** 🎀\n"
         f"╰━━━━━━━ ∙ʚ♡ɞ∙ ━━━━━━━╯\n\n"
         f"📚 **Quiz Naam:** {title}\n"
         f"🔢 **Total Sawal:** {total_q}\n"
         f"⏱️ **Timer:** {timer}s har sawal ke liye\n"
         f"🆔 **Quiz ID:** `{quiz_id}`\n"
         f"💰 **Entry:** 100% Free Sabke Liye 💖\n"
-        f"👑 **Creator:** {creator_name} 🍼✨\n\n"
+        f"👑 **Creator:** {creator_name} ✨\n\n"
         f"───────────────────────\n"
-        f"Khelna hai toh neeche pyala sa button dabao na! 👇🥰"
+        f"Quiz start ya share karne ke liye neeche button dabayein: 👇"
     )
-
-    share_text = f"🎯 *{title}*\n🔢 Total: {total_q} Sawal | ⏱️ {timer}s har sawal\n\nAbhi khelo dosto! 👇"
-    share_url = f"https://t.me/share/url?url=https://t.me/{bot_username}?start=play_{quiz_id}&text={urllib.parse.quote(share_text)}"
 
     keyboard = [
         [InlineKeyboardButton("🎯 Khelna Shuru Karo ▶️", url=f"https://t.me/{bot_username}?start=play_{quiz_id}")],
         [InlineKeyboardButton("🚀 Group Me Khelo ▶️", url=f"https://t.me/{bot_username}?startgroup=play_{quiz_id}")],
-        [InlineKeyboardButton("🔗 Friends / Group Ko Bhejo 📲", url=share_url)],
+        [InlineKeyboardButton("🔗 Friends / Group Ko Bhejo 📲", switch_inline_query=f"play_{quiz_id}")],
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
 
-    result_article = InlineQueryResultArticle(
-        id=quiz_id,
-        title=f"🎯 Quiz: {title} ({total_q} Sawal)",
-        description=f"⏱️ {timer}s | 👑 Creator: {creator_name}",
-        input_message_content=InputTextMessageContent(card_text, parse_mode=ParseMode.MARKDOWN),
-        reply_markup=reply_markup
-    )
-    await update.inline_query.answer([result_article], cache_time=1)
+    image_file_id = quiz.get("image_file_id")
+    if image_file_id:
+        result = InlineQueryResultCachedPhoto(
+            id=quiz_id,
+            photo_file_id=image_file_id,
+            title=f"🎯 Quiz: {title} ({total_q} Sawal)",
+            description=f"⏱️ {timer}s | 👑 Creator: {creator_name}",
+            caption=card_text,
+            parse_mode=ParseMode.MARKDOWN,
+            reply_markup=reply_markup
+        )
+    else:
+        result = InlineQueryResultArticle(
+            id=quiz_id,
+            title=f"🎯 Quiz: {title} ({total_q} Sawal)",
+            description=f"⏱️ {timer}s | 👑 Creator: {creator_name}",
+            input_message_content=InputTextMessageContent(card_text, parse_mode=ParseMode.MARKDOWN),
+            reply_markup=reply_markup
+        )
+    await update.inline_query.answer([result], cache_time=1)
 
 
 async def list_groups_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """/groups - Saare groups ki list sirf Owner/Admin ke liye"""
     user_id = update.effective_user.id
     if not is_real_owner(user_id):
-        await update.message.reply_text("🚫 **Access Denied!**\n\nHawww! Sirf mela **Real Owner (MAHI 💖)** hi groups ki list dekh sakti hai 🥺👑", parse_mode=ParseMode.MARKDOWN)
+        await update.message.reply_text("🚫 **Access Denied!**\n\n⚠️ Yeh command sirf **Bot Owner (MAHI)** ke liye hai.", parse_mode=ParseMode.MARKDOWN)
         return
 
     groups = await db.get_all_groups()
@@ -1773,7 +1879,7 @@ async def list_groups_command(update: Update, context: ContextTypes.DEFAULT_TYPE
         await update.message.reply_text("Arey re! Abhi tak koi group record nahi hua hai 🥺")
         return
 
-    msg = f"🏰 **Mela Bot In Groups Me Hai ({len(groups)} Groups):** 🎀🧸\n\n"
+    msg = f"🏰 **Bot Active Groups List ({len(groups)} Groups):** 🎀\n\n"
     for i, g in enumerate(groups[:30], 1):
         uname = f"@{g['username']}" if g.get("username") else "Private"
         msg += f"`{i}.` **{g.get('title', 'Group')}**\n"
@@ -1788,7 +1894,7 @@ async def quizstats_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
     if not is_real_owner(user_id):
         await update.message.reply_text(
-            "🚫 **Access Denied!**\n\nHawww! Yeh secret stats command sirf mela **Real Owner (MAHI 💖)** hi dekh sakti hai! 🙈🧸",
+            "🚫 **Access Denied!**\n\n⚠️ Yeh command sirf **Bot Owner (MAHI)** ke liye hai.",
             parse_mode=ParseMode.MARKDOWN
         )
         return
@@ -1799,7 +1905,7 @@ async def quizstats_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     msg = (
         f"╭━━━━━ 📊 **QUIZ CREATORS & STATS** ━━━━━╮\n"
-        f"   👑 **Mela Owner Analytics Hub** 🎀\n"
+        f"   👑 **Hamara Owner Analytics Hub** 🎀\n"
         f"╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n\n"
         f"🌟 **Total Quizzes Bane:** `{total_quizzes}` Quizzes\n"
         f"🎯 **Total Khele Gaye (Plays):** `{total_plays}` Baar\n"
@@ -1833,7 +1939,7 @@ async def quizshares_command(update: Update, context: ContextTypes.DEFAULT_TYPE)
     user_id = update.effective_user.id
     if not is_real_owner(user_id):
         await update.message.reply_text(
-            "🚫 **Access Denied!**\n\nHawww! Yeh secret command sirf mela **Real Owner (MAHI 💖)** hi dekh sakti hai! 🙈🧸",
+            "🚫 **Access Denied!**\n\n⚠️ Yeh command sirf **Bot Owner (MAHI)** ke liye hai.",
             parse_mode=ParseMode.MARKDOWN
         )
         return
@@ -1842,7 +1948,7 @@ async def quizshares_command(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
     msg = (
         f"╭━━━━━ 📍 **QUIZ SHARES & PLAYS** ━━━━━╮\n"
-        f"   🚀 **Kahan Kahan Quiz Khela Gaya** 🧸\n"
+        f"   🚀 **Kahan Kahan Quiz Khela Gaya** \n"
         f"╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n\n"
         f"🔍 Sabse taza **20 jagah** jahan quiz play/share hua:\n\n"
     )
