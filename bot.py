@@ -1524,7 +1524,7 @@ async def stop_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if job.name and job.name.startswith(f"qt_{chat_id}_"):
             job.schedule_removal()
 
-    await update.message.reply_text("🛑 **Arey re! Quiz rok diya gaya! Abhi sabse katti!** 🥺", parse_mode=ParseMode.MARKDOWN)
+    await update.message.reply_text("🛑 **Quiz rok diya gaya hai.**", parse_mode=ParseMode.MARKDOWN)
     await finish_quiz_session(chat_id, context)
 
 
@@ -1550,7 +1550,7 @@ async def fast_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     session["timer"] = new_timer
     await update.message.reply_text(
-        f"⚡ **Hehe! Timer fast-fast kar diya!** 🏎️💨\nAb har sawal ka timer: **{new_timer}s**",
+        f"⚡ **Timer updated:** `{new_timer}s` per question.",
         parse_mode=ParseMode.MARKDOWN
     )
 
@@ -1576,7 +1576,7 @@ async def slow_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     session["timer"] = new_timer
     await update.message.reply_text(
-        f"🐢 **Aaram-aaram se khelo ab!** \nTimer slow kar diya: **{new_timer}s**",
+        f"⏱️ **Timer updated:** `{new_timer}s` per question.",
         parse_mode=ParseMode.MARKDOWN
     )
 
