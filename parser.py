@@ -69,12 +69,17 @@ def parse_questions_from_text(raw_text: str) -> List[Dict[str, Any]]:
         if has_checkmark:
             # First line is Question
             q_text = re.sub(r'^(?:[Qq](?:uestion)?\s*\d*[\.\:]?|\d+[\.\)])\s*', '', lines[0]).strip()
+            in_explanation = False
             
             # Remaining lines are options or explanation
             for line in lines[1:]:
                 # Check if this line is an explanation (Ex:-, Exp:, E) Ex:-, etc.)
                 if is_explanation_line(line):
+                    in_explanation = True
                     explanation = extract_explanation_text(line)
+                    continue
+                if in_explanation:
+                    explanation = (explanation + "\n" + line.strip()).strip() if explanation else line.strip()
                     continue
                 
                 is_correct = any(cm in line for cm in CHECKMARK_PATTERNS)
@@ -89,9 +94,14 @@ def parse_questions_from_text(raw_text: str) -> List[Dict[str, Any]]:
             opt_pattern = re.compile(r'^(?:[A-Za-z0-9][\.\)]|\([A-Za-z0-9]\))\s*(.+)$')
             ans_pattern = re.compile(r'^(?:ans(?:wer)?|sahi\s*uttar|uttar)\s*[:=\-]?\s*([A-Za-z0-9])', re.IGNORECASE)
 
+            in_explanation = False
             for line in lines:
                 if is_explanation_line(line):
+                    in_explanation = True
                     explanation = extract_explanation_text(line)
+                    continue
+                if in_explanation:
+                    explanation = (explanation + "\n" + line.strip()).strip() if explanation else line.strip()
                     continue
 
                 ans_match = ans_pattern.match(line)
