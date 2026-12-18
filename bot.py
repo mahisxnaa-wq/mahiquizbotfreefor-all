@@ -591,12 +591,12 @@ async def send_quiz_card(chat_id, quiz_id, title, questions, timer, creator_name
     total_q = len(questions) if isinstance(questions, list) else 0
 
     card_text = (
-        f"🎯 **{title}**\n\n"
-        f"• **Questions:** {total_q}\n"
-        f"• **Timer:** {timer}s per question\n"
-        f"• **Quiz ID:** `{quiz_id}`\n"
-        f"• **Creator:** {creator_name}\n\n"
-        f"Start ya share karne ke liye neeche button select karein:"
+        f"🎉 **Quiz Created!**\n\n"
+        f"📜 **Name:** {title}\n"
+        f"❓ **Questions:** {total_q}\n"
+        f"⏱️ **Timer:** {timer}s\n"
+        f"🆔 **ID:** `{quiz_id}`\n"
+        f"👤 **Creator:** {creator_name}"
     )
 
     keyboard = [
@@ -1903,12 +1903,12 @@ async def inline_query_handler(update: Update, context: ContextTypes.DEFAULT_TYP
     creator_name = quiz.get("creator_name", "MAHI 💖")
 
     card_text = (
-        f"🎯 **{title}**\n\n"
-        f"• **Questions:** {total_q}\n"
-        f"• **Timer:** {timer}s per question\n"
-        f"• **Quiz ID:** `{quiz_id}`\n"
-        f"• **Creator:** {creator_name}\n\n"
-        f"Start ya share karne ke liye neeche button select karein:"
+        f"🎉 **Quiz Created!**\n\n"
+        f"📜 **Name:** {title}\n"
+        f"❓ **Questions:** {total_q}\n"
+        f"⏱️ **Timer:** {timer}s\n"
+        f"🆔 **ID:** `{quiz_id}`\n"
+        f"👤 **Creator:** {creator_name}"
     )
 
     keyboard = [
