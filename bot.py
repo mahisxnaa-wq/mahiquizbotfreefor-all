@@ -157,7 +157,7 @@ EDIT_MENU, EDIT_NAME_INPUT, EDIT_TIMER_INPUT, EDIT_ADD_Q_INPUT, EDIT_REMOVE_Q_IN
 # In-memory tracking of active quiz sessions: chat_id -> SessionData
 active_sessions: Dict[int, Dict[str, Any]] = {}
 
-EXPLANATION_PREFIXES = ["ex:-", "ex:", "ex-", "ex.-", "exp:-", "exp:", "exp-", "exp.-", "explanation:", "explanation-", "vyakhya:", "व्याख्या:", "व्याख्या:-", "व्याख्या-"]
+EXPLANATION_PREFIXES = ["ex:-", "ex:", "ex-", "ex.-", "ex ", "exp:-", "exp:", "exp-", "exp.-", "exp ", "example:", "example-", "example ", "explanation:", "explanation-", "explanation ", "vyakhya:", "व्याख्या:", "व्याख्या:-", "व्याख्या-", "note:", "hint:"]
 
 def is_exp_line(line: str) -> bool:
     l = line.lower().strip()
@@ -368,9 +368,8 @@ async def newquiz_document(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if parsed:
             context.user_data["questions"].extend(parsed)
             count = len(parsed)
-            total = len(context.user_data["questions"])
             await update.message.reply_text(
-                f"✅ **{count} Questions** add ho gaye (Total: {total}).\nAur bhejein ya **`/done`** likhein.",
+                f"✅ **{count} Questions** add ho gaye.\nAur bhejein ya /done likhein.",
                 parse_mode=ParseMode.MARKDOWN
             )
             return QUESTION_PROMPT
@@ -1248,7 +1247,7 @@ async def start_quiz_session(quiz_id: str, chat_id: int, context: ContextTypes.D
 async def send_next_question(chat_id: int, context: ContextTypes.DEFAULT_TYPE):
     try:
         session = active_sessions.get(chat_id)
-        if not session:
+        if not session or session.get("paused"):
             return
 
         idx = session["current_index"]
@@ -1307,7 +1306,8 @@ async def send_next_question(chat_id: int, context: ContextTypes.DEFAULT_TYPE):
 
         # Native Telegram Quiz Poll only (no image card)
         total_q = len(questions)
-        poll_question = f"[{idx+1}/{total_q}] {q_text[:240]}"
+        clean_q_text = re.sub(r'^(?:[Qq](?:uestion)?\.?\s*\d+[\.\:\)]?\s*|\d+[\.\)]\s*)', '', q_text).strip()
+        poll_question = f"[{idx+1}/{total_q}] {clean_q_text[:240]}"
         
         # A), B), C), D) prefix add karna
         option_labels = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"]
@@ -1527,6 +1527,54 @@ async def stop_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     await update.message.reply_text("🛑 **Quiz rok diya gaya hai.**", parse_mode=ParseMode.MARKDOWN)
     await finish_quiz_session(chat_id, context)
+
+
+async def pause_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """/pause - Chalu quiz ko beech me rokna (sirf admin/starter)"""
+    if not await is_group_admin(update, context):
+        return
+
+    chat_id = update.effective_chat.id
+    session = active_sessions.get(chat_id)
+
+    if not session:
+        await update.message.reply_text("⚠️ Koi quiz chal hi nahi raha hai.")
+        return
+
+    if session.get("paused"):
+        await update.message.reply_text("⏸️ Quiz pehle se hi paused hai. Resume karne ke liye /resume bhejein.")
+        return
+
+    for job in context.job_queue.jobs():
+        if job.name and job.name.startswith(f"qt_{chat_id}_"):
+            job.schedule_removal()
+
+    session["paused"] = True
+    await update.message.reply_text(
+        "⏸️ **Quiz Pause kar diya gaya hai.**\n\nJahan ruka tha wahin se wapas start karne ke liye /resume bhejein.",
+        parse_mode=ParseMode.MARKDOWN
+    )
+
+
+async def resume_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """/resume - Paused quiz ko wahin se wapas shuru karna (sirf admin/starter)"""
+    if not await is_group_admin(update, context):
+        return
+
+    chat_id = update.effective_chat.id
+    session = active_sessions.get(chat_id)
+
+    if not session:
+        await update.message.reply_text("⚠️ Koi paused quiz nahi mila.")
+        return
+
+    if not session.get("paused"):
+        await update.message.reply_text("▶️ Quiz pehle se hi chal raha hai.")
+        return
+
+    session["paused"] = False
+    await update.message.reply_text("▶️ **Quiz wahin se Resume ho raha hai...**", parse_mode=ParseMode.MARKDOWN)
+    await send_next_question(chat_id, context)
 
 
 async def fast_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -2083,6 +2131,8 @@ def main():
     app.add_handler(CommandHandler(["broadcastgroup", "broadcastgroups", "boardcastgroup", "bg"], broadcast_group_command))
     app.add_handler(CommandHandler(["broadcastprivate", "boardcastprivate", "bp"], broadcast_private_command))
     app.add_handler(CommandHandler("stop", stop_command))
+    app.add_handler(CommandHandler("pause", pause_command))
+    app.add_handler(CommandHandler("resume", resume_command))
     app.add_handler(CommandHandler("fast", fast_command))
     app.add_handler(CommandHandler("slow", slow_command))
     app.add_handler(CommandHandler("groups", list_groups_command))
