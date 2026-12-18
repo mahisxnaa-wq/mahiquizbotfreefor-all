@@ -2,7 +2,7 @@ import re
 from typing import List, Dict, Any
 
 CHECKMARK_PATTERNS = ["✅", "✔️", "✔", "☑️", "☑", "(sahi)", "(correct)", "[correct]", "*"]
-EXPLANATION_PREFIXES = ["ex:-", "ex:", "ex-", "ex.-", "exp:-", "exp:", "exp-", "exp.-", "explanation:", "explanation-", "vyakhya:", "व्याख्या:", "व्याख्या:-", "व्याख्या-"]
+EXPLANATION_PREFIXES = ["ex:-", "ex:", "ex-", "ex.-", "ex ", "exp:-", "exp:", "exp-", "exp.-", "exp ", "example:", "example-", "example ", "explanation:", "explanation-", "explanation ", "vyakhya:", "व्याख्या:", "व्याख्या:-", "व्याख्या-", "note:", "hint:"]
 
 def is_explanation_line(line: str) -> bool:
     """Checks if a line is an explanation/detail, even if prefixed with an option letter like E) or number"""
