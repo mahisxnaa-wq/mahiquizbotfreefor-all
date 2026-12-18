@@ -678,28 +678,28 @@ def build_edit_menu_text(quiz, status_line=""):
     timer = quiz.get("timer_seconds", 20)
     questions = quiz.get("questions", [])
 
-    text = f"✏️ **Quiz Edit Menu** 🎀\n\n"
+    text = f"✏️ **Quiz Edit Menu**\n\n"
     if status_line:
         text += f"{status_line}\n\n"
     text += (
-        f"📌 **Naam:** {title}\n"
-        f"🔢 **Total Sawal:** {len(questions)}\n"
-        f"⏱️ **Timer:** {timer}s\n"
-        f"🆔 **ID:** `{quiz_id}`\n\n"
-        f"Kya edit karna hai? Neeche se select karein:"
+        f"• **Title:** {title}\n"
+        f"• **Questions:** {len(questions)}\n"
+        f"• **Timer:** {timer}s\n"
+        f"• **Quiz ID:** `{quiz_id}`\n\n"
+        f"Neeche se option select karein:"
     )
     return text
 
 
 def build_edit_keyboard():
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("📝 Naam Badlo", callback_data="edit_name"),
-         InlineKeyboardButton("⏱️ Time Badlo", callback_data="edit_timer")],
-        [InlineKeyboardButton("🖼️ Photo / Poster Badlo", callback_data="edit_photo"),
-         InlineKeyboardButton("📄 .txt File Lo", callback_data="edit_export_txt")],
-        [InlineKeyboardButton("➕ Sawal Jodo", callback_data="edit_add_q"),
-         InlineKeyboardButton("🗑️ Sawal Hatao", callback_data="edit_remove_q")],
-        [InlineKeyboardButton("✅ Done (Masti Save Karo)", callback_data="edit_done")],
+        [InlineKeyboardButton("📝 Edit Title", callback_data="edit_name"),
+         InlineKeyboardButton("⏱️ Edit Timer", callback_data="edit_timer")],
+        [InlineKeyboardButton("🖼️ Change Cover", callback_data="edit_photo"),
+         InlineKeyboardButton("📄 Export .txt", callback_data="edit_export_txt")],
+        [InlineKeyboardButton("➕ Add Questions", callback_data="edit_add_q"),
+         InlineKeyboardButton("🗑️ Remove Questions", callback_data="edit_remove_q")],
+        [InlineKeyboardButton("✅ Done & Save", callback_data="edit_done")],
     ])
 
 
