@@ -413,7 +413,7 @@ async def newquiz_correct(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     await update.message.reply_text(
         "💡 Is sawal ka koi **Pyala sa Explanation** dena hai kya?\n"
-        "Agar nahi dena toh `/skip` bol do na! "
+        "Agar nahi dena toh /skip bol do na! "
     )
     return EXPLANATION_PROMPT
 
@@ -460,7 +460,7 @@ async def newquiz_timer(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["timer"] = timer
 
     await update.message.reply_text(
-        "🖼️ Quiz ke liye **Cover Image** bhejein ya **`/skip`** likhein:",
+        "🖼️ Quiz ke liye **Cover Image** bhejein ya /skip likhein:",
         parse_mode=ParseMode.MARKDOWN
     )
     return PHOTO_PROMPT
