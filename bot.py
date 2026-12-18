@@ -259,7 +259,7 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["questions"] = []
 
     await update.message.reply_text(
-        "📝 **Naya Quiz Banayein**\n\nQuiz ka **Title / Naam** bhejein:\n*(Cancel: `/cancel`)*",
+        "📜 Send the quiz name.\n*(Cancel: /cancel)*",
         parse_mode=ParseMode.MARKDOWN
     )
     return TITLE
@@ -310,7 +310,7 @@ async def newquiz_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["questions"] = []
 
     await update.message.reply_text(
-        "📝 **Naya Quiz Banayein**\n\nQuiz ka **Title / Naam** bhejein:\n*(Cancel: `/cancel`)*",
+        "📜 Send the quiz name.\n*(Cancel: /cancel)*",
         parse_mode=ParseMode.MARKDOWN
     )
     return TITLE
@@ -623,16 +623,12 @@ async def send_quiz_card(chat_id, quiz_id, title, questions, timer, creator_name
                 reply_markup=reply_markup
             )
         else:
-            banner_bio = create_quiz_banner_image(title, total_q, timer, creator_name, quiz_id)
-            sent = await context.bot.send_photo(
+            await context.bot.send_message(
                 chat_id=chat_id,
-                photo=banner_bio,
-                caption=card_text,
+                text=card_text,
                 parse_mode=ParseMode.MARKDOWN,
                 reply_markup=reply_markup
             )
-            if sent and sent.photo:
-                await db.update_quiz_image(quiz_id, sent.photo[-1].file_id)
     except Exception as e:
         logger.error(f"Error sending photo card: {e}")
         await context.bot.send_message(
