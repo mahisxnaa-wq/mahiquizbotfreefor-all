@@ -589,19 +589,23 @@ async def send_quiz_card(chat_id, quiz_id, title, questions, timer, creator_name
     """Sundar Photo/Poster Quiz Info Card with Start, Group, Share buttons"""
     bot_username = (await context.bot.get_me()).username
     total_q = len(questions) if isinstance(questions, list) else 0
+    plays_count = await db.get_quiz_play_count(quiz_id)
 
     card_text = (
         f"🎉 **Quiz Created!**\n\n"
         f"📜 **Name:** {title}\n"
         f"❓ **Questions:** {total_q}\n"
         f"⏱️ **Timer:** {timer}s\n"
+        f"👥 **Played:** {plays_count} times\n"
         f"🆔 **ID:** `{quiz_id}`\n"
         f"👤 **Creator:** {creator_name}"
     )
 
     keyboard = [
-        [InlineKeyboardButton("▶️ Start Quiz", callback_data=f"sq_{quiz_id}")],
-        [InlineKeyboardButton("👥 Play in Group", url=f"https://t.me/{bot_username}?startgroup=play_{quiz_id}")],
+        [
+            InlineKeyboardButton("▶️ Start Quiz", callback_data=f"sq_{quiz_id}"),
+            InlineKeyboardButton("👥 Play in Group", url=f"https://t.me/{bot_username}?startgroup=play_{quiz_id}"),
+        ],
         [InlineKeyboardButton("🔗 Share Quiz", switch_inline_query=f"play_{quiz_id}")],
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
@@ -1901,19 +1905,23 @@ async def inline_query_handler(update: Update, context: ContextTypes.DEFAULT_TYP
     total_q = len(questions) if isinstance(questions, list) else 0
     timer = quiz.get("timer_seconds", 20)
     creator_name = quiz.get("creator_name", "MAHI 💖")
+    plays_count = await db.get_quiz_play_count(quiz_id)
 
     card_text = (
         f"🎉 **Quiz Created!**\n\n"
         f"📜 **Name:** {title}\n"
         f"❓ **Questions:** {total_q}\n"
         f"⏱️ **Timer:** {timer}s\n"
+        f"👥 **Played:** {plays_count} times\n"
         f"🆔 **ID:** `{quiz_id}`\n"
         f"👤 **Creator:** {creator_name}"
     )
 
     keyboard = [
-        [InlineKeyboardButton("▶️ Start Quiz", url=f"https://t.me/{bot_username}?start=play_{quiz_id}")],
-        [InlineKeyboardButton("👥 Play in Group", url=f"https://t.me/{bot_username}?startgroup=play_{quiz_id}")],
+        [
+            InlineKeyboardButton("▶️ Start Quiz", url=f"https://t.me/{bot_username}?start=play_{quiz_id}"),
+            InlineKeyboardButton("👥 Play in Group", url=f"https://t.me/{bot_username}?startgroup=play_{quiz_id}"),
+        ],
         [InlineKeyboardButton("🔗 Share Quiz", switch_inline_query=f"play_{quiz_id}")],
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
@@ -1938,6 +1946,39 @@ async def inline_query_handler(update: Update, context: ContextTypes.DEFAULT_TYP
             reply_markup=reply_markup
         )
     await update.inline_query.answer([result], cache_time=1)
+
+
+async def delete_quiz_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """/delete QUIZ_ID - Quiz ko database se permanently delete karna (Owner ya Creator)"""
+    if update.effective_chat.type != "private":
+        return
+
+    if not context.args or not context.args[0].strip():
+        await update.message.reply_text("Usage: `/delete QUIZ_ID`", parse_mode=ParseMode.MARKDOWN)
+        return
+
+    quiz_id = context.args[0].strip().upper()
+    quiz = await db.get_quiz(quiz_id)
+    if not quiz:
+        await update.message.reply_text("❌ Quiz ID nahi mili.")
+        return
+
+    user_id = update.effective_user.id
+    if not is_real_owner(user_id) and quiz.get("user_id") != user_id:
+        await update.message.reply_text("🚫 **Access Denied!** Sirf Bot Owner ya Quiz Creator hi ise delete kar sakte hain.", parse_mode=ParseMode.MARKDOWN)
+        return
+
+    deleted = await db.delete_quiz(quiz_id)
+    if deleted:
+        await update.message.reply_text(
+            f"🗑️ **Quiz Permanently Deleted!**\n\n"
+            f"📜 **Name:** {quiz.get('title', 'Quiz')}\n"
+            f"🆔 **ID:** `{quiz_id}`\n\n"
+            f"Database se hamesha ke liye delete ho gaya hai.",
+            parse_mode=ParseMode.MARKDOWN
+        )
+    else:
+        await update.message.reply_text("❌ Delete karne me error aaya.")
 
 
 async def list_groups_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -2132,6 +2173,7 @@ def main():
     app.add_handler(CommandHandler("fast", fast_command))
     app.add_handler(CommandHandler("slow", slow_command))
     app.add_handler(CommandHandler("groups", list_groups_command))
+    app.add_handler(CommandHandler(["delete", "del"], delete_quiz_command))
     app.add_handler(CommandHandler(["quizstats", "creators"], quizstats_command))
     app.add_handler(CommandHandler(["quizshares", "shares", "plays"], quizshares_command))
     app.add_handler(InlineQueryHandler(inline_query_handler))
