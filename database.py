@@ -146,6 +146,17 @@ class Database:
             logger.error(f"Error updating quiz image: {e}")
             return False
 
+    async def delete_quiz(self, quiz_id: str) -> bool:
+        """Quiz aur uske scores/plays ko MongoDB se permanently delete karna"""
+        try:
+            res = await self.db.quizzes.delete_one({"quiz_id": quiz_id})
+            await self.db.user_scores.delete_many({"quiz_id": quiz_id})
+            await self.db.quiz_plays.delete_many({"quiz_id": quiz_id})
+            return res.deleted_count > 0
+        except Exception as e:
+            logger.error(f"Error deleting quiz: {e}")
+            return False
+
     async def get_all_quizzes(self, limit: int = 15) -> List[Dict[str, Any]]:
         """Available quizzes ki list return karna"""
         cursor = self.db.quizzes.find(
@@ -372,3 +383,4 @@ class Database:
         except Exception as e:
             logger.error(f"Error getting recent plays: {e}")
             return []
+
