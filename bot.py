@@ -589,20 +589,24 @@ async def send_quiz_card(chat_id, quiz_id, title, questions, timer, creator_name
     """Sundar Photo/Poster Quiz Info Card with Start, Group, Share buttons"""
     bot_username = (await context.bot.get_me()).username
     total_q = len(questions) if isinstance(questions, list) else 0
+    plays_count = await db.get_quiz_play_count(quiz_id)
 
     card_text = (
         f"🎉 **Quiz Created!**\n\n"
         f"📜 **Name:** {title}\n"
         f"❓ **Questions:** {total_q}\n"
         f"⏱️ **Timer:** {timer}s\n"
+        f"👥 **Played:** {plays_count} times\n"
         f"🆔 **ID:** `{quiz_id}`\n"
         f"👤 **Creator:** {creator_name}"
     )
 
     keyboard = [
-        [InlineKeyboardButton("▶️ Start Quiz", callback_data=f"sq_{quiz_id}")],
-        [InlineKeyboardButton("👥 Play in Group", url=f"https://t.me/{bot_username}?startgroup=play_{quiz_id}")],
-        [InlineKeyboardButton("🔗 Share Quiz", switch_inline_query=f"play_{quiz_id}")],
+        [
+            InlineKeyboardButton("▶️ Start Quiz", callback_data=f"sq_{quiz_id}", api_kwargs={"style": "success"}),
+            InlineKeyboardButton("👥 Play in Group", url=f"https://t.me/{bot_username}?startgroup=play_{quiz_id}", api_kwargs={"style": "primary"}),
+        ],
+        [InlineKeyboardButton("🔗 Share Quiz", switch_inline_query=f"play_{quiz_id}", api_kwargs={"style": "danger"})],
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
 
@@ -1901,20 +1905,24 @@ async def inline_query_handler(update: Update, context: ContextTypes.DEFAULT_TYP
     total_q = len(questions) if isinstance(questions, list) else 0
     timer = quiz.get("timer_seconds", 20)
     creator_name = quiz.get("creator_name", "MAHI 💖")
+    plays_count = await db.get_quiz_play_count(quiz_id)
 
     card_text = (
         f"🎉 **Quiz Created!**\n\n"
         f"📜 **Name:** {title}\n"
         f"❓ **Questions:** {total_q}\n"
         f"⏱️ **Timer:** {timer}s\n"
+        f"👥 **Played:** {plays_count} times\n"
         f"🆔 **ID:** `{quiz_id}`\n"
         f"👤 **Creator:** {creator_name}"
     )
 
     keyboard = [
-        [InlineKeyboardButton("▶️ Start Quiz", url=f"https://t.me/{bot_username}?start=play_{quiz_id}")],
-        [InlineKeyboardButton("👥 Play in Group", url=f"https://t.me/{bot_username}?startgroup=play_{quiz_id}")],
-        [InlineKeyboardButton("🔗 Share Quiz", switch_inline_query=f"play_{quiz_id}")],
+        [
+            InlineKeyboardButton("▶️ Start Quiz", url=f"https://t.me/{bot_username}?start=play_{quiz_id}", api_kwargs={"style": "success"}),
+            InlineKeyboardButton("👥 Play in Group", url=f"https://t.me/{bot_username}?startgroup=play_{quiz_id}", api_kwargs={"style": "primary"}),
+        ],
+        [InlineKeyboardButton("🔗 Share Quiz", switch_inline_query=f"play_{quiz_id}", api_kwargs={"style": "danger"})],
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
 
